@@ -35,11 +35,18 @@ export async function ensureRichMenu(
         return existingId;
       }
     } catch {
-      // No default rich menu set yet; set it below
+      // No default rich menu set yet; try linking below
     }
-    await client.setDefaultRichMenu(existingId);
-    console.log(`[RichMenu] Linked existing rich menu as default (${existingId})`);
-    return existingId;
+    try {
+      await client.setDefaultRichMenu(existingId);
+      console.log(`[RichMenu] Linked existing rich menu as default (${existingId})`);
+      return existingId;
+    } catch (err) {
+      console.warn(
+        `[RichMenu] Existing rich menu (${existingId}) could not be set as default, recreating:`,
+        err
+      );
+    }
   }
 
   for (const menu of matching) {
