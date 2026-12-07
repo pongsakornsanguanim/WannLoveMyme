@@ -1,0 +1,341 @@
+import crypto from 'node:crypto';
+import type { AppEnv } from '../config/env';
+
+export interface VerifySlipInput {
+  imageBuffer: Buffer;
+  expectedAmount: number;
+  orderId: string;
+}
+
+export type VerifySlipResult =
+  | {
+      ok: true;
+      provider: 'mock' | 'slipok' | 'easyslip';
+      transRef: string;
+      paidAmount: number;
+      receiverName?: string;
+      senderName?: string;
+      transDate?: string;
+      raw?: unknown;
+    }
+  | {
+      ok: false;
+      reason:
+        | 'unreadable_qr'
+        | 'amount_mismatch'
+        | 'receiver_mismatch'
+        | 'duplicate_slip_provider'
+        | 'slip_expired'
+        | 'provider_error';
+      message: string;
+      paidAmount?: number;
+    };
+
+export type FetchLike = typeof fetch;
+
+interface ParsedProviderData {
+  transRef: string;
+  paidAmount: number;
+  receiverName?: string;
+  senderName?: string;
+  transDate?: string;
+  raw?: unknown;
+}
+
+function validateSlipBusinessRules(
+  data: ParsedProviderData,
+  expectedAmount: number,
+  env: AppEnv,
+  provider: 'mock' | 'slipok' | 'easyslip'
+): VerifySlipResult {
+  if (data.paidAmount + 0.01 < expectedAmount) {
+    return {
+      ok: false,
+      reason: 'amount_mismatch',
+      paidAmount: data.paidAmount,
+      message: `ยอดเงินในสลิป (${data.paidAmount.toLocaleString('th-TH')} บาท) น้อยกว่ายอดที่ต้องชำระ (${expectedAmount.toLocaleString('th-TH')} บาท)`,
+    };
+  }
+
+  if (env.VERIFY_RECEIVER_NAME.trim() && data.receiverName) {
+    const target = env.VERIFY_RECEIVER_NAME.trim().toLowerCase();
+    const actual = data.receiverName.toLowerCase();
+    if (!actual.includes(target)) {
+      return {
+        ok: false,
+        reason: 'receiver_mismatch',
+        message: `ชื่อบัญชีผู้รับในสลิป (${data.receiverName}) ไม่ตรงกับบัญชีของติวเตอร์`,
+      };
+    }
+  }
+
+  if (env.SLIP_MAX_AGE_MINUTES > 0 && data.transDate) {
+    const parsedTime = Date.parse(data.transDate);
+    if (!Number.isNaN(parsedTime)) {
+      const ageMinutes = (Date.now() - parsedTime) / 60000;
+      if (ageMinutes > env.SLIP_MAX_AGE_MINUTES) {
+        return {
+          ok: false,
+          reason: 'slip_expired',
+          message: 'สลิปนี้เก่าเกินระยะเวลาที่กำหนด กรุณาโอนและส่งสลิปล่าสุดครับ',
+        };
+      }
+    }
+  }
+
+  return {
+    ok: true,
+    provider,
+    transRef: data.transRef,
+    paidAmount: data.paidAmount,
+    receiverName: data.receiverName,
+    senderName: data.senderName,
+    transDate: data.transDate,
+    raw: data.raw,
+  };
+}
+
+export class SlipVerifier {
+  private readonly env: AppEnv;
+  private readonly fetchFn: FetchLike;
+
+  constructor(env: AppEnv, fetchFn: FetchLike = fetch) {
+    this.env = env;
+    this.fetchFn = fetchFn;
+  }
+
+  async verify(input: VerifySlipInput): Promise<VerifySlipResult> {
+    if (!input.imageBuffer || input.imageBuffer.length === 0) {
+      return {
+        ok: false,
+        reason: 'unreadable_qr',
+        message: 'ไม่พบข้อมูลรูปภาพสลิป กรุณาส่งรูปใหม่อีกครั้งครับ',
+      };
+    }
+
+    switch (this.env.SLIP_PROVIDER) {
+      case 'mock':
+        return this.verifyMock(input);
+      case 'slipok':
+        return this.verifyWithSlipOk(input);
+      case 'easyslip':
+        return this.verifyWithEasySlip(input);
+    }
+  }
+
+  private verifyMock(input: VerifySlipInput): VerifySlipResult {
+    const imageHash = crypto
+      .createHash('sha256')
+      .update(input.imageBuffer)
+      .digest('hex')
+      .slice(0, 12)
+      .toUpperCase();
+
+    return validateSlipBusinessRules(
+      {
+        transRef: `MOCK-${imageHash}`,
+        paidAmount: input.expectedAmount,
+        receiverName: this.env.PROMPTPAY_ACCOUNT_NAME,
+        senderName: 'Test Buyer (Mock)',
+        transDate: new Date().toISOString(),
+        raw: { mode: 'mock', orderId: input.orderId },
+      },
+      input.expectedAmount,
+      this.env,
+      'mock'
+    );
+  }
+
+  private async verifyWithSlipOk(input: VerifySlipInput): Promise<VerifySlipResult> {
+    if (!this.env.SLIPOK_BRANCH_ID || !this.env.SLIPOK_API_KEY) {
+      return {
+        ok: false,
+        reason: 'provider_error',
+        message: 'ยังไม่ได้ตั้งค่า SLIPOK_BRANCH_ID หรือ SLIPOK_API_KEY ในระบบ',
+      };
+    }
+
+    const url = `https://api.slipok.com/api/line/apikey/${encodeURIComponent(
+      this.env.SLIPOK_BRANCH_ID
+    )}`;
+
+    const form = new FormData();
+    form.append('files', new Blob([new Uint8Array(input.imageBuffer)], { type: 'image/jpeg' }), 'slip.jpg');
+    form.append('log', 'true');
+    form.append('amount', String(input.expectedAmount));
+
+    let response: Response;
+    try {
+      response = await this.fetchFn(url, {
+        method: 'POST',
+        headers: {
+          'x-authorization': this.env.SLIPOK_API_KEY,
+        },
+        body: form,
+      });
+    } catch (err) {
+      return {
+        ok: false,
+        reason: 'provider_error',
+        message: `ไม่สามารถเชื่อมต่อระบบตรวจสลิปได้ชั่วคราว (${(err as Error).message})`,
+      };
+    }
+
+    const json = (await response.json().catch(() => ({}))) as {
+      success?: boolean;
+      code?: number;
+      message?: string;
+      data?: {
+        transRef?: string;
+        amount?: number;
+        transTimestamp?: string;
+        transDate?: string;
+        transTime?: string;
+        receiver?: { displayName?: string; name?: string };
+        sender?: { displayName?: string; name?: string };
+      };
+    };
+
+    if (!response.ok || !json.success || !json.data) {
+      if (json.code === 1012) {
+        return {
+          ok: false,
+          reason: 'duplicate_slip_provider',
+          message: 'สลิปนี้เคยถูกตรวจสอบและใช้งานไปแล้วครับ',
+        };
+      }
+      if (json.code === 1013) {
+        return {
+          ok: false,
+          reason: 'amount_mismatch',
+          message: json.message || 'ยอดเงินในสลิปไม่ตรงกับยอดที่ต้องชำระครับ',
+        };
+      }
+      if (json.code === 1007 || json.code === 1008) {
+        return {
+          ok: false,
+          reason: 'unreadable_qr',
+          message: 'ไม่พบ QR Code บนสลิป หรือรูปสลิปไม่ชัดเจน กรุณาส่งรูปสลิปต้นฉบับครับ',
+        };
+      }
+      return {
+        ok: false,
+        reason: 'provider_error',
+        message: json.message || 'ตรวจสอบสลิปไม่สำเร็จ กรุณาลองใหม่อีกครั้งหรือติดต่อติวเตอร์ครับ',
+      };
+    }
+
+    const d = json.data;
+    if (!d.transRef || typeof d.amount !== 'number') {
+      return {
+        ok: false,
+        reason: 'unreadable_qr',
+        message: 'ข้อมูลสลิปไม่ครบถ้วน กรุณาส่งสลิปใหม่อีกครั้งครับ',
+      };
+    }
+
+    return validateSlipBusinessRules(
+      {
+        transRef: d.transRef,
+        paidAmount: d.amount,
+        receiverName: d.receiver?.displayName || d.receiver?.name,
+        senderName: d.sender?.displayName || d.sender?.name,
+        transDate: d.transTimestamp || d.transDate,
+        raw: json.data,
+      },
+      input.expectedAmount,
+      this.env,
+      'slipok'
+    );
+  }
+
+  private async verifyWithEasySlip(input: VerifySlipInput): Promise<VerifySlipResult> {
+    if (!this.env.EASYSLIP_API_KEY) {
+      return {
+        ok: false,
+        reason: 'provider_error',
+        message: 'ยังไม่ได้ตั้งค่า EASYSLIP_API_KEY ในระบบ',
+      };
+    }
+
+    const form = new FormData();
+    form.append('file', new Blob([new Uint8Array(input.imageBuffer)], { type: 'image/jpeg' }), 'slip.jpg');
+
+    let response: Response;
+    try {
+      response = await this.fetchFn('https://developer.easyslip.com/api/v1/verify', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${this.env.EASYSLIP_API_KEY}`,
+        },
+        body: form,
+      });
+    } catch (err) {
+      return {
+        ok: false,
+        reason: 'provider_error',
+        message: `ไม่สามารถเชื่อมต่อระบบตรวจสลิปได้ชั่วคราว (${(err as Error).message})`,
+      };
+    }
+
+    const json = (await response.json().catch(() => ({}))) as {
+      status?: number;
+      message?: string;
+      data?: {
+        transRef?: string;
+        date?: string;
+        amount?: { amount?: number };
+        receiver?: { account?: { name?: { th?: string; en?: string } } };
+        sender?: { account?: { name?: { th?: string; en?: string } } };
+      };
+    };
+
+    if (!response.ok || json.status !== 200 || !json.data) {
+      const msg = (json.message || '').toLowerCase();
+      if (msg.includes('duplicate')) {
+        return {
+          ok: false,
+          reason: 'duplicate_slip_provider',
+          message: 'สลิปนี้เคยถูกใช้งานไปแล้วครับ',
+        };
+      }
+      if (msg.includes('invalid_payload') || msg.includes('image')) {
+        return {
+          ok: false,
+          reason: 'unreadable_qr',
+          message: 'ไม่พบ QR Code บนสลิป กรุณาส่งรูปสลิปต้นฉบับที่ชัดเจนครับ',
+        };
+      }
+      return {
+        ok: false,
+        reason: 'provider_error',
+        message: json.message || 'ตรวจสอบสลิปไม่สำเร็จ กรุณาลองใหม่อีกครั้งครับ',
+      };
+    }
+
+    const d = json.data;
+    const paidAmount = d.amount?.amount;
+    if (!d.transRef || typeof paidAmount !== 'number') {
+      return {
+        ok: false,
+        reason: 'unreadable_qr',
+        message: 'ข้อมูลสลิปไม่ครบถ้วน กรุณาส่งสลิปใหม่อีกครั้งครับ',
+      };
+    }
+
+    return validateSlipBusinessRules(
+      {
+        transRef: d.transRef,
+        paidAmount,
+        receiverName:
+          d.receiver?.account?.name?.th || d.receiver?.account?.name?.en,
+        senderName: d.sender?.account?.name?.th || d.sender?.account?.name?.en,
+        transDate: d.date,
+        raw: json.data,
+      },
+      input.expectedAmount,
+      this.env,
+      'easyslip'
+    );
+  }
+}

@@ -1,0 +1,37 @@
+services:
+  - type: web
+    name: tutor-line-bot
+    runtime: node
+    plan: free
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: LINE_CHANNEL_ACCESS_TOKEN
+        sync: false
+      - key: LINE_CHANNEL_SECRET
+        sync: false
+      - key: TUTOR_NAME
+        value: พี่ติวเตอร์
+      - key: TUTOR_LINE_ID
+        sync: false
+      - key: TUTOR_LINE_URL
+        sync: false
+      - key: PROMPTPAY_ID
+        sync: false
+      - key: PROMPTPAY_ACCOUNT_NAME
+        sync: false
+      - key: SLIP_PROVIDER
+        value: mock
+      - key: SLIPOK_BRANCH_ID
+        sync: false
+      - key: SLIPOK_API_KEY
+        sync: false
+      - key: EASYSLIP_API_KEY
+        sync: false
+      - key: VERIFY_RECEIVER_NAME
+        sync: false
+      - key: AUTO_SETUP_RICH_MENU
+        value: "true"
+      - key: DATABASE_PATH
+        value: ./data/bot.sqlite
