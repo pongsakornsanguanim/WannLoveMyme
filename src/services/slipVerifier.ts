@@ -37,6 +37,8 @@ interface ParsedProviderData {
   transRef: string;
   paidAmount: number;
   receiverName?: string;
+  receiverAltNames?: string[];
+  receiverAccount?: string;
   senderName?: string;
   transDate?: string;
   raw?: unknown;
@@ -93,6 +95,65 @@ function buildMultipartBody(
   };
 }
 
+function normalizeReceiverText(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/^(ด\.ญ\.|ด\.ช\.|น\.ส\.|นางสาว|นาง|นาย|miss|mrs\.?|ms\.?|mr\.?)\s*/i, '')
+    .replace(/[.\s…]+/g, '')
+    .trim();
+}
+
+function isReceiverMatched(data: ParsedProviderData, env: AppEnv): boolean {
+  const rawTargets = env.VERIFY_RECEIVER_NAME.split(',')
+    .map((t) => normalizeReceiverText(t))
+    .filter(Boolean);
+
+  if (rawTargets.length === 0) {
+    return true;
+  }
+
+  const candidateNames = [data.receiverName, ...(data.receiverAltNames ?? [])]
+    .filter((v): v is string => Boolean(v && v.trim()));
+
+  if (candidateNames.length === 0 && !data.receiverAccount) {
+    return true;
+  }
+
+  for (const candidate of candidateNames) {
+    const normalizedCandidate = normalizeReceiverText(candidate);
+    if (!normalizedCandidate) continue;
+
+    for (const target of rawTargets) {
+      if (normalizedCandidate.includes(target)) {
+        return true;
+      }
+      // Handle masked/truncated bank display names like "ด.ญ. ขวัญธ..." -> "ขวัญธ"
+      if (
+        normalizedCandidate.length >= 3 &&
+        (candidate.includes('...') || candidate.includes('…')) &&
+        target.startsWith(normalizedCandidate)
+      ) {
+        return true;
+      }
+    }
+  }
+
+  // Fallback: match visible account number chunks (e.g. "xxx-x-x5993-x" vs "237-1-35993-4")
+  if (data.receiverAccount) {
+    const knownAccounts = [env.PAYMENT_ACCOUNT_NUMBER, env.PROMPTPAY_ID]
+      .map((a) => a.replace(/[^0-9]/g, ''))
+      .filter((a) => a.length >= 4);
+    const visibleDigitChunks = data.receiverAccount.match(/\d{4,}/g) ?? [];
+    for (const chunk of visibleDigitChunks) {
+      if (knownAccounts.some((acc) => acc.includes(chunk))) {
+        return true;
+      }
+    }
+  }
+
+  return false;
+}
+
 function validateSlipBusinessRules(
   data: ParsedProviderData,
   expectedAmount: number,
@@ -108,16 +169,18 @@ function validateSlipBusinessRules(
     };
   }
 
-  if (env.VERIFY_RECEIVER_NAME.trim() && data.receiverName) {
-    const target = env.VERIFY_RECEIVER_NAME.trim().toLowerCase();
-    const actual = data.receiverName.toLowerCase();
-    if (!actual.includes(target)) {
-      return {
-        ok: false,
-        reason: 'receiver_mismatch',
-        message: `ชื่อบัญชีผู้รับในสลิป (${data.receiverName}) ไม่ตรงกับบัญชีของติวเตอร์`,
-      };
-    }
+  if (!isReceiverMatched(data, env)) {
+    console.error('[SlipVerify] Receiver mismatch:', {
+      receiverName: data.receiverName,
+      receiverAltNames: data.receiverAltNames,
+      receiverAccount: data.receiverAccount,
+      target: env.VERIFY_RECEIVER_NAME,
+    });
+    return {
+      ok: false,
+      reason: 'receiver_mismatch',
+      message: `ชื่อบัญชีผู้รับในสลิป (${data.receiverName || data.receiverAccount || 'ไม่ทราบชื่อ'}) ไม่ตรงกับบัญชีของติวเตอร์`,
+    };
   }
 
   if (env.SLIP_MAX_AGE_MINUTES > 0 && data.transDate) {
@@ -253,7 +316,12 @@ export class SlipVerifier {
         transTimestamp?: string;
         transDate?: string;
         transTime?: string;
-        receiver?: { displayName?: string; name?: string };
+        receiver?: {
+          displayName?: string;
+          name?: string;
+          account?: { value?: string };
+          proxy?: { value?: string };
+        };
         sender?: { displayName?: string; name?: string };
       };
     };
@@ -316,6 +384,10 @@ export class SlipVerifier {
         transRef: d.transRef,
         paidAmount: d.amount,
         receiverName: d.receiver?.displayName || d.receiver?.name,
+        receiverAltNames: [d.receiver?.displayName, d.receiver?.name].filter(
+          (v): v is string => Boolean(v)
+        ),
+        receiverAccount: d.receiver?.account?.value || d.receiver?.proxy?.value,
         senderName: d.sender?.displayName || d.sender?.name,
         transDate: d.transTimestamp || d.transDate,
         raw: json.data,
@@ -373,7 +445,13 @@ export class SlipVerifier {
         transRef?: string;
         date?: string;
         amount?: { amount?: number };
-        receiver?: { account?: { name?: { th?: string; en?: string } } };
+        receiver?: {
+          account?: {
+            name?: { th?: string; en?: string };
+            bank?: { account?: string };
+            proxy?: { account?: string };
+          };
+        };
         sender?: { account?: { name?: { th?: string; en?: string } } };
       };
     };
@@ -422,6 +500,12 @@ export class SlipVerifier {
         paidAmount,
         receiverName:
           d.receiver?.account?.name?.th || d.receiver?.account?.name?.en,
+        receiverAltNames: [
+          d.receiver?.account?.name?.th,
+          d.receiver?.account?.name?.en,
+        ].filter((v): v is string => Boolean(v)),
+        receiverAccount:
+          d.receiver?.account?.bank?.account || d.receiver?.account?.proxy?.account,
         senderName: d.sender?.account?.name?.th || d.sender?.account?.name?.en,
         transDate: d.date,
         raw: json.data,

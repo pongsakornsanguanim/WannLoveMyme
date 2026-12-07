@@ -206,6 +206,88 @@ describe('SlipVerifier', () => {
     }
   });
 
+  it('accepts English/masked SlipOK receiver when account digits match and rejects wrong receiver', async () => {
+    const env = createTestEnv({
+      SLIP_PROVIDER: 'slipok',
+      SLIPOK_BRANCH_ID: '12345',
+      SLIPOK_API_KEY: 'api-key',
+      PAYMENT_ACCOUNT_NUMBER: '237-1-35993-4',
+      VERIFY_RECEIVER_NAME: 'ขวัญธิดา',
+    });
+
+    const englishWithMatchingAcc: FetchLike = async () =>
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: {
+            transRef: 'REF-EN-ACC',
+            amount: 39,
+            transTimestamp: new Date().toISOString(),
+            receiver: {
+              displayName: 'KHWANTHIDA L',
+              account: { value: 'xxx-x-x5993-x' },
+            },
+          },
+        }),
+        { status: 200 }
+      );
+
+    const passRes = await new SlipVerifier(env, englishWithMatchingAcc).verify({
+      imageBuffer: Buffer.from('fake-slip'),
+      expectedAmount: 39,
+      orderId: 'ORD-EN',
+    });
+    expect(passRes.ok).toBe(true);
+
+    const truncatedThai: FetchLike = async () =>
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: {
+            transRef: 'REF-TRUNC',
+            amount: 39,
+            transTimestamp: new Date().toISOString(),
+            receiver: { displayName: 'ด.ญ. ขวัญธ...' },
+          },
+        }),
+        { status: 200 }
+      );
+
+    const truncRes = await new SlipVerifier(env, truncatedThai).verify({
+      imageBuffer: Buffer.from('fake-slip'),
+      expectedAmount: 39,
+      orderId: 'ORD-TRUNC',
+    });
+    expect(truncRes.ok).toBe(true);
+
+    const wrongReceiver: FetchLike = async () =>
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: {
+            transRef: 'REF-WRONG',
+            amount: 39,
+            transTimestamp: new Date().toISOString(),
+            receiver: {
+              displayName: 'นาย สมชาย ใจดี',
+              account: { value: 'xxx-x-x1111-x' },
+            },
+          },
+        }),
+        { status: 200 }
+      );
+
+    const failRes = await new SlipVerifier(env, wrongReceiver).verify({
+      imageBuffer: Buffer.from('fake-slip'),
+      expectedAmount: 39,
+      orderId: 'ORD-WRONG',
+    });
+    expect(failRes.ok).toBe(false);
+    if (!failRes.ok) {
+      expect(failRes.reason).toBe('receiver_mismatch');
+    }
+  });
+
   it('handles EasySlip response and expired slip check', async () => {
     const env = createTestEnv({
       SLIP_PROVIDER: 'easyslip',
