@@ -42,6 +42,57 @@ interface ParsedProviderData {
   raw?: unknown;
 }
 
+function detectImageInfo(buffer: Buffer): { mimeType: string; filename: string } {
+  if (
+    buffer.length >= 8 &&
+    buffer[0] === 0x89 &&
+    buffer[1] === 0x50 &&
+    buffer[2] === 0x4e &&
+    buffer[3] === 0x47
+  ) {
+    return { mimeType: 'image/png', filename: 'slip.png' };
+  }
+  if (
+    buffer.length >= 12 &&
+    buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
+    buffer.subarray(8, 12).toString('ascii') === 'WEBP'
+  ) {
+    return { mimeType: 'image/webp', filename: 'slip.webp' };
+  }
+  return { mimeType: 'image/jpeg', filename: 'slip.jpg' };
+}
+
+function buildMultipartBody(
+  fields: Array<{ name: string; value: string }>,
+  file: { name: string; filename: string; contentType: string; data: Buffer }
+): { body: Buffer; contentType: string } {
+  const boundary = `----TutorBotBoundary${crypto.randomBytes(12).toString('hex')}`;
+  const chunks: Buffer[] = [];
+
+  for (const field of fields) {
+    chunks.push(
+      Buffer.from(
+        `--${boundary}\r\nContent-Disposition: form-data; name="${field.name}"\r\n\r\n${field.value}\r\n`,
+        'utf-8'
+      )
+    );
+  }
+
+  chunks.push(
+    Buffer.from(
+      `--${boundary}\r\nContent-Disposition: form-data; name="${file.name}"; filename="${file.filename}"\r\nContent-Type: ${file.contentType}\r\n\r\n`,
+      'utf-8'
+    )
+  );
+  chunks.push(file.data);
+  chunks.push(Buffer.from(`\r\n--${boundary}--\r\n`, 'utf-8'));
+
+  return {
+    body: Buffer.concat(chunks),
+    contentType: `multipart/form-data; boundary=${boundary}`,
+  };
+}
+
 function validateSlipBusinessRules(
   data: ParsedProviderData,
   expectedAmount: number,
@@ -147,7 +198,10 @@ export class SlipVerifier {
   }
 
   private async verifyWithSlipOk(input: VerifySlipInput): Promise<VerifySlipResult> {
-    if (!this.env.SLIPOK_BRANCH_ID || !this.env.SLIPOK_API_KEY) {
+    const branchId = this.env.SLIPOK_BRANCH_ID.trim();
+    const apiKey = this.env.SLIPOK_API_KEY.trim();
+
+    if (!branchId || !apiKey) {
       return {
         ok: false,
         reason: 'provider_error',
@@ -155,23 +209,31 @@ export class SlipVerifier {
       };
     }
 
-    const url = `https://api.slipok.com/api/line/apikey/${encodeURIComponent(
-      this.env.SLIPOK_BRANCH_ID
-    )}`;
-
-    const form = new FormData();
-    form.append('files', new Blob([new Uint8Array(input.imageBuffer)], { type: 'image/jpeg' }), 'slip.jpg');
-    form.append('log', 'true');
-    form.append('amount', String(input.expectedAmount));
+    const url = `https://api.slipok.com/api/line/apikey/${encodeURIComponent(branchId)}`;
+    const imageInfo = detectImageInfo(input.imageBuffer);
+    const multipart = buildMultipartBody(
+      [
+        { name: 'log', value: 'true' },
+        { name: 'amount', value: String(input.expectedAmount) },
+      ],
+      {
+        name: 'files',
+        filename: imageInfo.filename,
+        contentType: imageInfo.mimeType,
+        data: input.imageBuffer,
+      }
+    );
 
     let response: Response;
     try {
       response = await this.fetchFn(url, {
         method: 'POST',
         headers: {
-          'x-authorization': this.env.SLIPOK_API_KEY,
+          'x-authorization': apiKey,
+          'Content-Type': multipart.contentType,
+          'Content-Length': String(multipart.body.byteLength),
         },
-        body: form,
+        body: new Uint8Array(multipart.body),
       });
     } catch (err) {
       return {
@@ -197,6 +259,12 @@ export class SlipVerifier {
     };
 
     if (!response.ok || !json.success || !json.data) {
+      console.error('[SlipOK] Verify failed:', {
+        status: response.status,
+        code: json.code,
+        message: json.message,
+      });
+
       if (json.code === 1012) {
         return {
           ok: false,
@@ -211,6 +279,13 @@ export class SlipVerifier {
           message: json.message || 'ยอดเงินในสลิปไม่ตรงกับยอดที่ต้องชำระครับ',
         };
       }
+      if (json.code === 1014) {
+        return {
+          ok: false,
+          reason: 'receiver_mismatch',
+          message: json.message || 'บัญชีผู้รับเงินในสลิปไม่ตรงกับบัญชีที่ผูกไว้ใน SlipOK ครับ',
+        };
+      }
       if (json.code === 1007 || json.code === 1008) {
         return {
           ok: false,
@@ -218,10 +293,12 @@ export class SlipVerifier {
           message: 'ไม่พบ QR Code บนสลิป หรือรูปสลิปไม่ชัดเจน กรุณาส่งรูปสลิปต้นฉบับครับ',
         };
       }
+      const baseMessage =
+        json.message || 'ตรวจสอบสลิปไม่สำเร็จ กรุณาลองใหม่อีกครั้งหรือติดต่อติวเตอร์ครับ';
       return {
         ok: false,
         reason: 'provider_error',
-        message: json.message || 'ตรวจสอบสลิปไม่สำเร็จ กรุณาลองใหม่อีกครั้งหรือติดต่อติวเตอร์ครับ',
+        message: json.code ? `${baseMessage} (รหัส ${json.code})` : baseMessage,
       };
     }
 
@@ -250,7 +327,8 @@ export class SlipVerifier {
   }
 
   private async verifyWithEasySlip(input: VerifySlipInput): Promise<VerifySlipResult> {
-    if (!this.env.EASYSLIP_API_KEY) {
+    const apiKey = this.env.EASYSLIP_API_KEY.trim();
+    if (!apiKey) {
       return {
         ok: false,
         reason: 'provider_error',
@@ -258,17 +336,27 @@ export class SlipVerifier {
       };
     }
 
-    const form = new FormData();
-    form.append('file', new Blob([new Uint8Array(input.imageBuffer)], { type: 'image/jpeg' }), 'slip.jpg');
+    const imageInfo = detectImageInfo(input.imageBuffer);
+    const multipart = buildMultipartBody(
+      [{ name: 'checkDuplicate', value: 'true' }],
+      {
+        name: 'file',
+        filename: imageInfo.filename,
+        contentType: imageInfo.mimeType,
+        data: input.imageBuffer,
+      }
+    );
 
     let response: Response;
     try {
-      response = await this.fetchFn('https://developer.easyslip.com/api/v1/verify', {
+      response = await this.fetchFn('https://api.easyslip.com/v1/verify', {
         method: 'POST',
         headers: {
-          Authorization: `Bearer ${this.env.EASYSLIP_API_KEY}`,
+          Authorization: `Bearer ${apiKey}`,
+          'Content-Type': multipart.contentType,
+          'Content-Length': String(multipart.body.byteLength),
         },
-        body: form,
+        body: new Uint8Array(multipart.body),
       });
     } catch (err) {
       return {
@@ -291,6 +379,11 @@ export class SlipVerifier {
     };
 
     if (!response.ok || json.status !== 200 || !json.data) {
+      console.error('[EasySlip] Verify failed:', {
+        status: response.status,
+        apiStatus: json.status,
+        message: json.message,
+      });
       const msg = (json.message || '').toLowerCase();
       if (msg.includes('duplicate')) {
         return {

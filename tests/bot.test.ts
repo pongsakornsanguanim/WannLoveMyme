@@ -127,6 +127,85 @@ describe('SlipVerifier', () => {
     }
   });
 
+  it('sends valid multipart body with PNG detection, trims SlipOK credentials, and reports error codes', async () => {
+    const env = createTestEnv({
+      SLIP_PROVIDER: 'slipok',
+      SLIPOK_BRANCH_ID: ' 12345 ',
+      SLIPOK_API_KEY: ' api-key ',
+    });
+
+    let capturedUrl = '';
+    let capturedHeaders: Record<string, string> = {};
+    let capturedBodyText = '';
+
+    const mockFetch: FetchLike = async (url, init) => {
+      capturedUrl = String(url);
+      capturedHeaders = (init?.headers ?? {}) as Record<string, string>;
+      capturedBodyText = Buffer.from(init?.body as Uint8Array).toString('utf-8');
+      return new Response(
+        JSON.stringify({
+          success: false,
+          code: 1014,
+          message: 'บัญชีผู้รับไม่ตรง',
+        }),
+        { status: 400, headers: { 'Content-Type': 'application/json' } }
+      );
+    };
+
+    const pngHeader = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const verifier = new SlipVerifier(env, mockFetch);
+    const result = await verifier.verify({
+      imageBuffer: pngHeader,
+      expectedAmount: 39,
+      orderId: 'ORD-PNG',
+    });
+
+    expect(capturedUrl).toBe('https://api.slipok.com/api/line/apikey/12345');
+    expect(capturedHeaders['x-authorization']).toBe('api-key');
+    expect(capturedHeaders['Content-Type']).toContain('multipart/form-data; boundary=');
+    expect(Number(capturedHeaders['Content-Length'])).toBeGreaterThan(0);
+    expect(capturedBodyText).toContain('name="files"; filename="slip.png"');
+    expect(capturedBodyText).toContain('Content-Type: image/png');
+    expect(capturedBodyText).toContain('name="log"\r\n\r\ntrue');
+    expect(capturedBodyText).toContain('name="amount"\r\n\r\n39');
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.reason).toBe('receiver_mismatch');
+    }
+  });
+
+  it('includes SlipOK error code on provider_error responses', async () => {
+    const env = createTestEnv({
+      SLIP_PROVIDER: 'slipok',
+      SLIPOK_BRANCH_ID: '12345',
+      SLIPOK_API_KEY: 'api-key',
+    });
+
+    const mockFetch: FetchLike = async () =>
+      new Response(
+        JSON.stringify({
+          success: false,
+          code: 1000,
+          message: 'กรุณาใส่ข้อมูลให้ถูกต้อง',
+        }),
+        { status: 400 }
+      );
+
+    const verifier = new SlipVerifier(env, mockFetch);
+    const result = await verifier.verify({
+      imageBuffer: Buffer.from('fake-slip'),
+      expectedAmount: 39,
+      orderId: 'ORD-ERR',
+    });
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.reason).toBe('provider_error');
+      expect(result.message).toBe('กรุณาใส่ข้อมูลให้ถูกต้อง (รหัส 1000)');
+    }
+  });
+
   it('handles EasySlip response and expired slip check', async () => {
     const env = createTestEnv({
       SLIP_PROVIDER: 'easyslip',
