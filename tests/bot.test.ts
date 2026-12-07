@@ -7,6 +7,7 @@ import { loadCatalog } from '../src/config/catalog';
 import { loadEnv } from '../src/config/env';
 import { BotDatabase } from '../src/db/database';
 import { createLineEventHandler } from '../src/line/handler';
+import { buildRichMenuPayload } from '../src/line/richMenu';
 import {
   buildPromptPayPayload,
   buildQrImageUrl,
@@ -533,5 +534,12 @@ describe('Tutor LINE Bot flows', () => {
       await new Promise<void>((resolve) => server.close(() => resolve()));
       db.close();
     }
+  });
+
+  it('builds valid LINE Rich Menu payload with chatBarText within 14 chars', () => {
+    const menu = buildRichMenuPayload();
+    expect(menu.chatBarText.length).toBeLessThanOrEqual(14);
+    expect(menu.size).toEqual({ width: 2500, height: 843 });
+    expect(menu.areas).toHaveLength(2);
   });
 });

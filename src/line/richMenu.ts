@@ -5,6 +5,38 @@ import type { AppEnv } from '../config/env';
 
 export const RICH_MENU_NAME = 'Tutor Main Menu';
 
+export function buildRichMenuPayload(): messagingApi.RichMenuRequest {
+  return {
+    size: {
+      width: 2500,
+      height: 843,
+    },
+    selected: true,
+    name: RICH_MENU_NAME,
+    chatBarText: 'เมนูหลัก',
+    areas: [
+      {
+        bounds: { x: 0, y: 0, width: 1250, height: 843 },
+        action: {
+          type: 'postback',
+          label: 'ลงคอร์สเรียน',
+          data: 'action=menu_courses',
+          displayText: 'ลงคอร์สเรียน',
+        },
+      },
+      {
+        bounds: { x: 1250, y: 0, width: 1250, height: 843 },
+        action: {
+          type: 'postback',
+          label: 'ซื้อชีทเรียน',
+          data: 'action=menu_sheets',
+          displayText: 'ซื้อชีทเรียน',
+        },
+      },
+    ],
+  };
+}
+
 export async function ensureRichMenu(
   env: AppEnv,
   options: { force?: boolean } = {}
@@ -54,35 +86,7 @@ export async function ensureRichMenu(
     console.log(`[RichMenu] Deleted previous rich menu: ${menu.richMenuId}`);
   }
 
-  const { richMenuId } = await client.createRichMenu({
-    size: {
-      width: 2500,
-      height: 843,
-    },
-    selected: true,
-    name: RICH_MENU_NAME,
-    chatBarText: 'เมนูหลัก (คอร์ส / ชีทเรียน)',
-    areas: [
-      {
-        bounds: { x: 0, y: 0, width: 1250, height: 843 },
-        action: {
-          type: 'postback',
-          label: 'ลงคอร์สเรียน',
-          data: 'action=menu_courses',
-          displayText: 'ลงคอร์สเรียน',
-        },
-      },
-      {
-        bounds: { x: 1250, y: 0, width: 1250, height: 843 },
-        action: {
-          type: 'postback',
-          label: 'ซื้อชีทเรียน',
-          data: 'action=menu_sheets',
-          displayText: 'ซื้อชีทเรียน',
-        },
-      },
-    ],
-  });
+  const { richMenuId } = await client.createRichMenu(buildRichMenuPayload());
 
   const imageBuffer = fs.readFileSync(imagePath);
   await blobClient.setRichMenuImage(
