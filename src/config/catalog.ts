@@ -5,10 +5,13 @@ import { z } from 'zod';
 const CourseSchema = z.object({
   id: z.string().min(1),
   title: z.string().min(1),
-  subtitle: z.string().min(1),
-  schedule: z.string().min(1),
-  priceLabel: z.string().min(1),
-  description: z.string().min(1),
+  group: z.string().min(1).optional(),
+  priceLabel: z.string().min(1).default('เริ่มต้น 100 บาท/ชม.'),
+});
+
+const DriveFileSchema = z.object({
+  label: z.string().min(1).optional(),
+  url: z.string().url(),
 });
 
 const SheetSchema = z.object({
@@ -17,7 +20,7 @@ const SheetSchema = z.object({
   subtitle: z.string().min(1),
   price: z.number().positive(),
   description: z.string().min(1),
-  driveUrl: z.string().url(),
+  driveUrls: z.array(DriveFileSchema).min(1),
 });
 
 const CatalogSchema = z.object({
@@ -25,13 +28,15 @@ const CatalogSchema = z.object({
     displayName: z.string().min(1),
     headline: z.string().min(1),
     bio: z.string().min(1),
-    highlights: z.array(z.string().min(1)).min(1),
+    highlights: z.array(z.string().min(1)).default([]),
   }),
+  courseRateLabel: z.string().min(1).default('เริ่มต้น 100 บาท/ชม.'),
   courses: z.array(CourseSchema).min(1),
   sheets: z.array(SheetSchema).min(1),
 });
 
 export type CourseItem = z.infer<typeof CourseSchema>;
+export type DriveFileItem = z.infer<typeof DriveFileSchema>;
 export type SheetItem = z.infer<typeof SheetSchema>;
 export type Catalog = z.infer<typeof CatalogSchema>;
 

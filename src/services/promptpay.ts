@@ -1,6 +1,9 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import generatePayload from 'promptpay-qr';
 import QRCode from 'qrcode';
+import type { AppEnv } from '../config/env';
 
 export function buildPromptPayPayload(promptPayId: string, amount: number): string {
   const sanitizedId = promptPayId.replace(/[^0-9]/g, '');
@@ -46,4 +49,39 @@ export function buildQrImageUrl(
   }
   const sig = signOrderToken(orderId, signingSecret);
   return `${publicBaseUrl}/qr/${encodeURIComponent(orderId)}/${sig}.png`;
+}
+
+export interface PaymentImageResolution {
+  url: string | null;
+  isCustomCard: boolean;
+}
+
+export function resolvePaymentImageUrl(
+  env: AppEnv,
+  orderId: string
+): PaymentImageResolution {
+  if (!env.PUBLIC_BASE_URL || !env.PUBLIC_BASE_URL.startsWith('https://')) {
+    return { url: null, isCustomCard: false };
+  }
+
+  if (env.PAYMENT_IMAGE_PATH) {
+    const resolved = path.resolve(env.PAYMENT_IMAGE_PATH);
+    if (fs.existsSync(resolved)) {
+      return {
+        url: `${env.PUBLIC_BASE_URL}/assets/payment-qr`,
+        isCustomCard: true,
+      };
+    }
+  }
+
+  if (env.PROMPTPAY_ID.replace(/[^0-9]/g, '')) {
+    const qrUrl = buildQrImageUrl(
+      env.PUBLIC_BASE_URL,
+      orderId,
+      env.QR_SIGNING_SECRET || env.LINE_CHANNEL_SECRET
+    );
+    return { url: qrUrl, isCustomCard: false };
+  }
+
+  return { url: null, isCustomCard: false };
 }

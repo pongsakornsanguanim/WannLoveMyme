@@ -7,7 +7,7 @@ import {
 } from '../config/catalog';
 import type { AppEnv } from '../config/env';
 import type { BotDatabase } from '../db/database';
-import { buildQrImageUrl } from '../services/promptpay';
+import { resolvePaymentImageUrl } from '../services/promptpay';
 import type { SlipVerifier } from '../services/slipVerifier';
 import {
   buildCoursesCarouselMessage,
@@ -84,30 +84,26 @@ export function createLineEventHandler(deps: LineHandlerDeps) {
         const sheet = findSheetById(catalog, sheetId);
         if (!sheet) {
           await replyMessage(event.replyToken, [
-            { type: 'text', text: 'ไม่พบชุดชีทที่เลือก กรุณาเลือกใหม่อีกครั้งครับ' },
+            { type: 'text', text: 'ไม่พบชุดชีทที่เลือก กรุณาเลือกใหม่อีกครั้งนะคะ' },
             buildSheetsCarouselMessage(catalog),
           ]);
           return;
         }
         if (!userId) {
           await replyMessage(event.replyToken, [
-            { type: 'text', text: 'กรุณาแชทในห้องแชทส่วนตัวกับบอทเพื่อสั่งซื้อชีทเรียนครับ' },
+            { type: 'text', text: 'กรุณาแชทในห้องแชทส่วนตัวกับบอทเพื่อสั่งซื้อชีทเรียนนะคะ' },
           ]);
           return;
         }
         const order = db.createPendingOrder(userId, sheet.id, sheet.title, sheet.price);
-        const qrUrl = buildQrImageUrl(
-          env.PUBLIC_BASE_URL,
-          order.id,
-          env.QR_SIGNING_SECRET || env.LINE_CHANNEL_SECRET
-        );
-        if (!qrUrl) {
+        const paymentImage = resolvePaymentImageUrl(env, order.id);
+        if (!paymentImage.url) {
           console.warn(
-            '[QR] PUBLIC_BASE_URL is not an HTTPS URL; QR image omitted from Flex Message.'
+            '[PaymentImage] PUBLIC_BASE_URL is not an HTTPS URL or no payment image/PromptPay configured.'
           );
         }
         await replyMessage(event.replyToken, [
-          buildPaymentMessage(order, sheet, env, qrUrl),
+          buildPaymentMessage(order, sheet, env, paymentImage),
         ]);
         return;
       }
@@ -158,7 +154,7 @@ export function createLineEventHandler(deps: LineHandlerDeps) {
     await replyMessage(event.replyToken, [
       {
         type: 'text',
-        text: 'สามารถกดเลือกเมนูด้านล่าง หรือปุ่มด้านล่างข้อความนี้เพื่อ "ลงคอร์สเรียน" หรือ "ซื้อชีทเรียน" ได้เลยครับ',
+        text: 'สามารถกดเลือกเมนูด้านล่าง หรือปุ่มด้านล่างข้อความนี้เพื่อ "ลงคอร์สเรียน" หรือ "ซื้อชีทเรียน" ได้เลยนะคะ',
       },
       ...buildWelcomeMessages(catalog, env),
     ]);
@@ -172,7 +168,7 @@ export function createLineEventHandler(deps: LineHandlerDeps) {
     const userId = event.source?.userId;
     if (!userId) {
       await replyMessage(event.replyToken, [
-        { type: 'text', text: 'กรุณาส่งสลิปในแชทส่วนตัวกับบอทครับ' },
+        { type: 'text', text: 'กรุณาส่งสลิปในแชทส่วนตัวกับบอทนะคะ' },
       ]);
       return;
     }
@@ -182,7 +178,7 @@ export function createLineEventHandler(deps: LineHandlerDeps) {
       await replyMessage(event.replyToken, [
         {
           type: 'text',
-          text: 'ยังไม่มีรายการสั่งซื้อชีทที่รอชำระเงินครับ กรุณาเลือกบทชีทเรียนที่ต้องการซื้อก่อนโอนเงินนะครับ',
+          text: 'ยังไม่มีรายการสั่งซื้อชีทที่รอชำระเงินนะคะ กรุณาเลือกชุดชีทเรียนที่ต้องการซื้อก่อนโอนเงินค่ะ',
         },
         buildSheetsCarouselMessage(catalog),
       ]);
@@ -193,7 +189,7 @@ export function createLineEventHandler(deps: LineHandlerDeps) {
     if (!sheet) {
       await replyMessage(event.replyToken, [
         buildSlipRejectedMessage(
-          'ไม่พบข้อมูลบทชีทของออเดอร์นี้แล้ว กรุณาเลือกบทชีทใหม่อีกครั้งครับ'
+          'ไม่พบข้อมูลชุดชีทของออเดอร์นี้แล้ว กรุณาเลือกชุดชีทใหม่อีกครั้งนะคะ'
         ),
       ]);
       return;
@@ -206,7 +202,7 @@ export function createLineEventHandler(deps: LineHandlerDeps) {
       console.error('[LINE] Failed to download slip image:', err);
       await replyMessage(event.replyToken, [
         buildSlipRejectedMessage(
-          'ไม่สามารถดาวน์โหลดรูปสลิปได้ชั่วคราว กรุณาส่งรูปสลิปใหม่อีกครั้งครับ',
+          'ไม่สามารถดาวน์โหลดรูปสลิปได้ชั่วคราว กรุณาส่งรูปสลิปใหม่อีกครั้งนะคะ',
           pendingOrder
         ),
       ]);
@@ -229,7 +225,7 @@ export function createLineEventHandler(deps: LineHandlerDeps) {
     if (db.isSlipUsed(verification.transRef)) {
       await replyMessage(event.replyToken, [
         buildSlipRejectedMessage(
-          'สลิปนี้ถูกใช้งานไปแล้ว ไม่สามารถใช้ซ้ำได้ครับ',
+          'สลิปนี้ถูกใช้งานไปแล้ว ไม่สามารถใช้ซ้ำได้นะคะ',
           pendingOrder
         ),
       ]);
@@ -248,8 +244,8 @@ export function createLineEventHandler(deps: LineHandlerDeps) {
     if (!completed.ok) {
       const reasonMsg =
         completed.reason === 'duplicate_slip'
-          ? 'สลิปนี้ถูกใช้งานไปแล้ว ไม่สามารถใช้ซ้ำได้ครับ'
-          : 'ออเดอร์นี้ถูกชำระเงินหรือยกเลิกไปแล้ว กรุณาเลือกบทชีทใหม่อีกครั้งครับ';
+          ? 'สลิปนี้ถูกใช้งานไปแล้ว ไม่สามารถใช้ซ้ำได้นะคะ'
+          : 'ออเดอร์นี้ถูกชำระเงินหรือยกเลิกไปแล้ว กรุณาเลือกชุดชีทใหม่อีกครั้งนะคะ';
       await replyMessage(event.replyToken, [
         buildSlipRejectedMessage(reasonMsg, pendingOrder),
       ]);

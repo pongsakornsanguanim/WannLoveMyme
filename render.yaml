@@ -12,15 +12,15 @@ services:
       - key: LINE_CHANNEL_SECRET
         sync: false
       - key: TUTOR_NAME
-        value: พี่ติวเตอร์
-      - key: TUTOR_LINE_ID
-        sync: false
+        value: พี่หวาน
       - key: TUTOR_LINE_URL
-        sync: false
-      - key: PROMPTPAY_ID
-        sync: false
+        value: https://line.me/ti/p/yRyvWzG7jE
+      - key: PAYMENT_ACCOUNT_NUMBER
+        value: 237-1-35993-4
       - key: PROMPTPAY_ACCOUNT_NAME
-        sync: false
+        value: ขวัญธิดา เลียวพานิช
+      - key: PAYMENT_IMAGE_PATH
+        value: ./assets/payment-qr.jpg
       - key: SLIP_PROVIDER
         value: mock
       - key: SLIPOK_BRANCH_ID
@@ -30,7 +30,7 @@ services:
       - key: EASYSLIP_API_KEY
         sync: false
       - key: VERIFY_RECEIVER_NAME
-        sync: false
+        value: ขวัญธิดา
       - key: AUTO_SETUP_RICH_MENU
         value: "true"
       - key: DATABASE_PATH

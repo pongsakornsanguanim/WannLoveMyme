@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import express, { type Request, type Response } from 'express';
 import { messagingApi, middleware, type webhook } from '@line/bot-sdk';
 import type { Catalog } from './config/catalog';
@@ -63,6 +65,20 @@ export function createApp(options: CreateAppOptions) {
 
   app.get('/health', (_req: Request, res: Response) => {
     res.json({ status: 'ok', slipProvider: env.SLIP_PROVIDER });
+  });
+
+  app.get('/assets/payment-qr', (_req: Request, res: Response) => {
+    if (!env.PAYMENT_IMAGE_PATH) {
+      res.status(404).send('Payment image not configured');
+      return;
+    }
+    const resolved = path.resolve(env.PAYMENT_IMAGE_PATH);
+    if (!fs.existsSync(resolved)) {
+      res.status(404).send('Payment image not found');
+      return;
+    }
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.sendFile(resolved);
   });
 
   app.get('/qr/:orderId/:sig.png', async (req: Request, res: Response) => {

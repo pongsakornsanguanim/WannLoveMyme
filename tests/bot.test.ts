@@ -21,12 +21,15 @@ function createTestEnv(overrides: Record<string, string> = {}) {
     LINE_CHANNEL_ACCESS_TOKEN: 'test-token',
     LINE_CHANNEL_SECRET: 'test-secret',
     PUBLIC_BASE_URL: 'https://bot.example.com',
-    TUTOR_NAME: 'พี่วิน ติวเตอร์',
-    TUTOR_LINE_ID: '@win_tutor',
-    TUTOR_LINE_URL: 'https://line.me/ti/p/~win_tutor',
+    TUTOR_NAME: 'พี่หวาน',
+    TUTOR_LINE_ID: '',
+    TUTOR_LINE_URL: 'https://line.me/ti/p/yRyvWzG7jE',
     PROMPTPAY_ID: '0812345678',
-    PROMPTPAY_ACCOUNT_NAME: 'นายวิน ติวเตอร์',
+    PAYMENT_ACCOUNT_NUMBER: '237-1-35993-4',
+    PROMPTPAY_ACCOUNT_NAME: 'ขวัญธิดา เลียวพานิช',
+    PAYMENT_IMAGE_PATH: './assets/payment-qr.jpg',
     SLIP_PROVIDER: 'mock',
+    VERIFY_RECEIVER_NAME: 'ขวัญธิดา',
     DATABASE_PATH: ':memory:',
     ...overrides,
   });
@@ -34,12 +37,11 @@ function createTestEnv(overrides: Record<string, string> = {}) {
 
 describe('PromptPay QR & signing', () => {
   it('generates valid PromptPay payload and PNG buffer', async () => {
-    const payload = buildPromptPayPayload('0812345678', 79);
+    const payload = buildPromptPayPayload('0812345678', 39);
     expect(payload).toContain('000201');
-    expect(payload).toContain('79.00');
+    expect(payload).toContain('39.00');
 
-    const png = await generatePromptPayQrPng('0812345678', 79);
-    // PNG magic header: 89 50 4E 47
+    const png = await generatePromptPayQrPng('0812345678', 39);
     expect(png.subarray(0, 4).toString('hex')).toBe('89504e47');
   });
 
@@ -60,7 +62,7 @@ describe('SlipVerifier', () => {
       SLIP_PROVIDER: 'slipok',
       SLIPOK_BRANCH_ID: '12345',
       SLIPOK_API_KEY: 'api-key',
-      VERIFY_RECEIVER_NAME: 'วิน',
+      VERIFY_RECEIVER_NAME: 'ขวัญธิดา',
     });
 
     const mockFetch: FetchLike = async () =>
@@ -69,9 +71,9 @@ describe('SlipVerifier', () => {
           success: true,
           data: {
             transRef: 'REF-SLIPOK-001',
-            amount: 89,
+            amount: 59,
             transTimestamp: new Date().toISOString(),
-            receiver: { displayName: 'นายวิน ติวเตอร์' },
+            receiver: { displayName: 'น.ส. ขวัญธิดา เลียวพานิช' },
           },
         }),
         { status: 200, headers: { 'Content-Type': 'application/json' } }
@@ -80,14 +82,14 @@ describe('SlipVerifier', () => {
     const verifier = new SlipVerifier(env, mockFetch);
     const result = await verifier.verify({
       imageBuffer: Buffer.from('fake-slip'),
-      expectedAmount: 89,
+      expectedAmount: 59,
       orderId: 'ORD-1',
     });
 
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.transRef).toBe('REF-SLIPOK-001');
-      expect(result.paidAmount).toBe(89);
+      expect(result.paidAmount).toBe(59);
     }
   });
 
@@ -104,8 +106,9 @@ describe('SlipVerifier', () => {
           success: true,
           data: {
             transRef: 'REF-UNDERPAID',
-            amount: 50,
+            amount: 39,
             transTimestamp: new Date().toISOString(),
+            receiver: { displayName: 'น.ส. ขวัญธิดา เลียวพานิช' },
           },
         }),
         { status: 200 }
@@ -114,7 +117,7 @@ describe('SlipVerifier', () => {
     const verifier = new SlipVerifier(env, mockFetch);
     const result = await verifier.verify({
       imageBuffer: Buffer.from('fake-slip'),
-      expectedAmount: 99,
+      expectedAmount: 59,
       orderId: 'ORD-2',
     });
 
@@ -139,8 +142,8 @@ describe('SlipVerifier', () => {
           data: {
             transRef: 'EASY-OLD-1',
             date: oldDate,
-            amount: { amount: 79 },
-            receiver: { account: { name: { th: 'นายวิน' } } },
+            amount: { amount: 39 },
+            receiver: { account: { name: { th: 'ขวัญธิดา เลียวพานิช' } } },
           },
         }),
         { status: 200 }
@@ -149,7 +152,7 @@ describe('SlipVerifier', () => {
     const verifier = new SlipVerifier(env, mockFetch);
     const result = await verifier.verify({
       imageBuffer: Buffer.from('fake-slip'),
-      expectedAmount: 79,
+      expectedAmount: 39,
       orderId: 'ORD-3',
     });
 
@@ -161,7 +164,7 @@ describe('SlipVerifier', () => {
 });
 
 describe('Tutor LINE Bot flows', () => {
-  it('handles follow -> course selection -> tutor LINE link', async () => {
+  it('handles follow -> all 22 course chapters -> P Waan LINE link', async () => {
     const env = createTestEnv();
     const catalog = loadCatalog();
     const db = new BotDatabase(':memory:');
@@ -178,7 +181,7 @@ describe('Tutor LINE Bot flows', () => {
       downloadMessageContent: async () => Buffer.from('img'),
     });
 
-    // 1. Follow event
+    // 1. Follow event shows P'Waan intro
     await handleEvent({
       type: 'follow',
       replyToken: 'rt-1',
@@ -190,9 +193,10 @@ describe('Tutor LINE Bot flows', () => {
     } as webhook.FollowEvent);
 
     expect(replies).toHaveLength(1);
-    expect(replies[0].messages[0].type).toBe('flex');
+    const welcomeJson = JSON.stringify(replies[0].messages[0]);
+    expect(welcomeJson).toContain('พี่หวาน');
 
-    // 2. Menu courses
+    // 2. Menu courses shows all 22 chapters across carousel bubbles
     await handleEvent({
       type: 'postback',
       replyToken: 'rt-2',
@@ -204,11 +208,15 @@ describe('Tutor LINE Bot flows', () => {
       deliveryContext: { isRedelivery: false },
     } as webhook.PostbackEvent);
 
-    expect(replies).toHaveLength(2);
     const carousel = replies[1].messages[0] as messagingApi.FlexMessage;
     expect(carousel.contents.type).toBe('carousel');
+    const carouselJson = JSON.stringify(carousel);
+    expect(carouselJson).toContain('เริ่มต้น 100 บาท/ชม.');
+    for (const course of catalog.courses) {
+      expect(carouselJson).toContain(course.id);
+    }
 
-    // 3. Select a course chapter
+    // 3. Select a course chapter -> returns P'Waan LINE link
     await handleEvent({
       type: 'postback',
       replyToken: 'rt-3',
@@ -221,12 +229,12 @@ describe('Tutor LINE Bot flows', () => {
     } as webhook.PostbackEvent);
 
     const contactJson = JSON.stringify(replies[2].messages[0]);
-    expect(contactJson).toContain(env.TUTOR_LINE_URL);
+    expect(contactJson).toContain('https://line.me/ti/p/yRyvWzG7jE');
     expect(contactJson).toContain(catalog.courses[0].title);
     db.close();
   });
 
-  it('handles sheet purchase -> QR payment -> slip verification -> Drive link & blocks duplicate slip', async () => {
+  it('handles 2-file sheet purchase (ความน่าจะเป็น 59 บาท) -> custom payment card -> slip -> sends both Drive links & blocks duplicate slip', async () => {
     const env = createTestEnv();
     const catalog = loadCatalog();
     const db = new BotDatabase(':memory:');
@@ -244,27 +252,30 @@ describe('Tutor LINE Bot flows', () => {
       downloadMessageContent: async () => sampleSlipBytes,
     });
 
-    const targetSheet = catalog.sheets[0];
+    const probabilitySheet = catalog.sheets[1];
+    expect(probabilitySheet.price).toBe(59);
+    expect(probabilitySheet.driveUrls).toHaveLength(2);
 
-    // 1. User selects a sheet
+    // 1. User selects ความน่าจะเป็น (59 บาท)
     await handleEvent({
       type: 'postback',
       replyToken: 'rt-sheet',
       timestamp: Date.now(),
       mode: 'active',
       source: { type: 'user', userId: 'U-200' },
-      postback: { data: `action=select_sheet&sheetId=${targetSheet.id}` },
+      postback: { data: `action=select_sheet&sheetId=${probabilitySheet.id}` },
       webhookEventId: 'ev-s1',
       deliveryContext: { isRedelivery: false },
     } as webhook.PostbackEvent);
 
     const pendingOrder = db.getLatestPendingOrder('U-200');
     expect(pendingOrder).toBeDefined();
-    expect(pendingOrder?.amount).toBe(targetSheet.price);
+    expect(pendingOrder?.amount).toBe(59);
 
     const paymentJson = JSON.stringify(replies[0].messages[0]);
-    expect(paymentJson).toContain(`${targetSheet.price} บาท`);
-    expect(paymentJson).toContain('https://bot.example.com/qr/');
+    expect(paymentJson).toContain('59 บาท');
+    expect(paymentJson).toContain('https://bot.example.com/assets/payment-qr');
+    expect(paymentJson).toContain('237-1-35993-4');
 
     // 2. User sends payment slip image
     await handleEvent({
@@ -279,17 +290,18 @@ describe('Tutor LINE Bot flows', () => {
     } as webhook.MessageEvent);
 
     const deliveredJson = JSON.stringify(replies[1].messages[0]);
-    expect(deliveredJson).toContain(targetSheet.driveUrl);
+    expect(deliveredJson).toContain(probabilitySheet.driveUrls[0].url);
+    expect(deliveredJson).toContain(probabilitySheet.driveUrls[1].url);
     expect(db.getOrderById(pendingOrder!.id)?.status).toBe('paid');
 
-    // 3. User starts another order and tries to reuse the EXACT SAME slip image
+    // 3. User starts another order (เอกนาม 39 บาท) and tries to reuse the EXACT SAME slip image
     await handleEvent({
       type: 'postback',
       replyToken: 'rt-sheet-2',
       timestamp: Date.now(),
       mode: 'active',
       source: { type: 'user', userId: 'U-200' },
-      postback: { data: `action=select_sheet&sheetId=${catalog.sheets[1].id}` },
+      postback: { data: `action=select_sheet&sheetId=${catalog.sheets[0].id}` },
       webhookEventId: 'ev-s3',
       deliveryContext: { isRedelivery: false },
     } as webhook.PostbackEvent);
@@ -307,7 +319,7 @@ describe('Tutor LINE Bot flows', () => {
 
     const rejectedJson = JSON.stringify(replies[3].messages[0]);
     expect(rejectedJson).toContain('สลิปนี้ถูกใช้งานไปแล้ว');
-    expect(rejectedJson).not.toContain(catalog.sheets[1].driveUrl);
+    expect(rejectedJson).not.toContain(catalog.sheets[0].driveUrls[0].url);
     db.close();
   });
 
@@ -318,11 +330,11 @@ describe('Tutor LINE Bot flows', () => {
     expect(renderEnv.PUBLIC_BASE_URL).toBe('https://tutor-bot.onrender.com');
   });
 
-  it('serves signed PromptPay QR PNG over HTTP and rejects invalid signatures', async () => {
+  it('serves custom payment card image and signed PromptPay QR PNG over HTTP', async () => {
     const env = createTestEnv();
     const catalog = loadCatalog();
     const db = new BotDatabase(':memory:');
-    const order = db.createPendingOrder('U-300', catalog.sheets[0].id, catalog.sheets[0].title, 79);
+    const order = db.createPendingOrder('U-300', catalog.sheets[0].id, catalog.sheets[0].title, 39);
 
     const app = createApp({
       env,
@@ -342,6 +354,10 @@ describe('Tutor LINE Bot flows', () => {
       const address = server.address();
       assert(address && typeof address === 'object');
       const baseUrl = `http://127.0.0.1:${address.port}`;
+
+      const cardRes = await fetch(`${baseUrl}/assets/payment-qr`);
+      expect(cardRes.status).toBe(200);
+      expect(cardRes.headers.get('content-type')).toContain('image/jpeg');
 
       const sig = signOrderToken(order.id, env.LINE_CHANNEL_SECRET);
       const qrRes = await fetch(`${baseUrl}/qr/${order.id}/${sig}.png`);
