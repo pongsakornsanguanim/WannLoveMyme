@@ -8,11 +8,60 @@ type Message = messagingApi.Message;
 type FlexBubble = messagingApi.FlexBubble;
 type FlexMessage = messagingApi.FlexMessage;
 
+const THEME = {
+  headerBg: '#FBCFE8',
+  headerTitle: '#831843',
+  headerSubtitle: '#9D174D',
+  bodyBg: '#FFFFFF',
+  softBg: '#FDF2F8',
+  pillBg: '#FCE7F3',
+  pillText: '#831843',
+  accent: '#DB2777',
+  accentText: '#FFFFFF',
+  lineGreen: '#06C755',
+  successHeaderBg: '#DCFCE7',
+  successTitle: '#166534',
+  errorHeaderBg: '#FEE2E2',
+  errorTitle: '#991B1B',
+  textPrimary: '#1F2937',
+  textMuted: '#6B7280',
+};
+
 function truncateLabel(text: string, maxLength = 40): string {
   if (text.length <= maxLength) {
     return text;
   }
   return `${text.slice(0, maxLength - 1)}…`;
+}
+
+function makePillButton(params: {
+  label: string;
+  action: messagingApi.Action;
+  primary?: boolean;
+}): messagingApi.FlexBox {
+  const isPrimary = Boolean(params.primary);
+  return {
+    type: 'box',
+    layout: 'vertical',
+    backgroundColor: isPrimary ? THEME.accent : THEME.pillBg,
+    cornerRadius: '12px',
+    paddingTop: '11px',
+    paddingBottom: '11px',
+    paddingStart: '14px',
+    paddingEnd: '14px',
+    action: params.action,
+    contents: [
+      {
+        type: 'text',
+        text: params.label,
+        align: 'center',
+        size: 'sm',
+        weight: 'bold',
+        color: isPrimary ? THEME.accentText : THEME.pillText,
+        wrap: true,
+      },
+    ],
+  };
 }
 
 interface CoursePage {
@@ -49,9 +98,9 @@ export function buildWelcomeMessages(catalog: Catalog, env: AppEnv): Message[] {
       contents: [
         {
           type: 'text',
-          text: '✓',
+          text: '♥',
           size: 'sm',
-          color: '#0D9488',
+          color: THEME.accent,
           weight: 'bold',
           flex: 0,
         },
@@ -59,7 +108,7 @@ export function buildWelcomeMessages(catalog: Catalog, env: AppEnv): Message[] {
           type: 'text',
           text: item,
           size: 'sm',
-          color: '#334155',
+          color: THEME.textPrimary,
           wrap: true,
           flex: 1,
         },
@@ -72,14 +121,14 @@ export function buildWelcomeMessages(catalog: Catalog, env: AppEnv): Message[] {
       type: 'text',
       text: catalog.tutor.bio,
       size: 'sm',
-      color: '#334155',
+      color: THEME.textPrimary,
       wrap: true,
     },
   ];
 
   if (highlightBoxes.length > 0) {
     bodyContents.push(
-      { type: 'separator', margin: 'md' },
+      { type: 'separator', margin: 'md', color: THEME.headerBg },
       ...highlightBoxes
     );
   }
@@ -90,13 +139,13 @@ export function buildWelcomeMessages(catalog: Catalog, env: AppEnv): Message[] {
     header: {
       type: 'box',
       layout: 'vertical',
-      backgroundColor: '#0F766E',
+      backgroundColor: THEME.headerBg,
       paddingAll: '20px',
       contents: [
         {
           type: 'text',
           text: `สวัสดีค่า ${catalog.tutor.displayName || env.TUTOR_NAME}`,
-          color: '#FFFFFF',
+          color: THEME.headerTitle,
           size: 'xl',
           weight: 'bold',
           wrap: true,
@@ -104,7 +153,7 @@ export function buildWelcomeMessages(catalog: Catalog, env: AppEnv): Message[] {
         {
           type: 'text',
           text: catalog.tutor.headline,
-          color: '#CCFBF1',
+          color: THEME.headerSubtitle,
           size: 'sm',
           margin: 'xs',
           wrap: true,
@@ -114,6 +163,7 @@ export function buildWelcomeMessages(catalog: Catalog, env: AppEnv): Message[] {
     body: {
       type: 'box',
       layout: 'vertical',
+      backgroundColor: THEME.bodyBg,
       spacing: 'md',
       paddingAll: '20px',
       contents: bodyContents,
@@ -121,13 +171,14 @@ export function buildWelcomeMessages(catalog: Catalog, env: AppEnv): Message[] {
     footer: {
       type: 'box',
       layout: 'horizontal',
+      backgroundColor: THEME.bodyBg,
       spacing: 'sm',
       paddingAll: '16px',
       contents: [
         {
           type: 'button',
           style: 'primary',
-          color: '#0F766E',
+          color: THEME.accent,
           action: {
             type: 'postback',
             label: 'ลงคอร์สเรียน',
@@ -137,8 +188,8 @@ export function buildWelcomeMessages(catalog: Catalog, env: AppEnv): Message[] {
         },
         {
           type: 'button',
-          style: 'primary',
-          color: '#EA580C',
+          style: 'secondary',
+          color: THEME.pillBg,
           action: {
             type: 'postback',
             label: 'ซื้อชีทเรียน',
@@ -168,23 +219,22 @@ export function buildCoursesCarouselMessage(catalog: Catalog): FlexMessage {
     header: {
       type: 'box',
       layout: 'vertical',
-      backgroundColor: '#0F766E',
-      paddingAll: '16px',
+      backgroundColor: THEME.headerBg,
+      paddingAll: '18px',
       contents: [
         {
           type: 'text',
-          text: `คอร์สเรียน • ${catalog.courseRateLabel}`,
-          color: '#CCFBF1',
-          size: 'xs',
+          text: page.title,
+          color: THEME.headerTitle,
+          size: 'lg',
           weight: 'bold',
           wrap: true,
         },
         {
           type: 'text',
-          text: page.title,
-          color: '#FFFFFF',
-          size: 'md',
-          weight: 'bold',
+          text: `คอร์สเรียนกับพี่หวาน • ${catalog.courseRateLabel}`,
+          color: THEME.headerSubtitle,
+          size: 'xs',
           margin: 'xs',
           wrap: true,
         },
@@ -193,32 +243,22 @@ export function buildCoursesCarouselMessage(catalog: Catalog): FlexMessage {
     body: {
       type: 'box',
       layout: 'vertical',
+      backgroundColor: THEME.bodyBg,
       spacing: 'sm',
-      paddingAll: '14px',
-      contents: [
-        {
-          type: 'text',
-          text: 'เลือกบทที่ต้องการเรียนได้เลยนะคะ (กดเพื่อรับลิงก์ไลน์พี่หวาน)',
-          size: 'xs',
-          color: '#64748B',
-          wrap: true,
-        },
-        ...page.courses.map((course): messagingApi.FlexButton => {
-          const isInquiry = course.title.includes('สอบถาม');
-          return {
-            type: 'button',
-            height: 'sm',
-            style: isInquiry ? 'primary' : 'secondary',
-            ...(isInquiry ? { color: '#0F766E' } : {}),
-            action: {
-              type: 'postback',
-              label: truncateLabel(course.title, 40),
-              data: `action=select_course&courseId=${encodeURIComponent(course.id)}`,
-              displayText: `สนใจเรียน: ${course.title}`,
-            },
-          };
-        }),
-      ],
+      paddingAll: '16px',
+      contents: page.courses.map((course) => {
+        const isInquiry = course.title.includes('สอบถาม');
+        return makePillButton({
+          label: course.title,
+          primary: isInquiry,
+          action: {
+            type: 'postback',
+            label: truncateLabel(course.title, 40),
+            data: `action=select_course&courseId=${encodeURIComponent(course.id)}`,
+            displayText: `สนใจเรียน: ${course.title}`,
+          },
+        });
+      }),
     },
   }));
 
@@ -238,14 +278,14 @@ export function buildTutorContactMessage(course: CourseItem, env: AppEnv): FlexM
       type: 'text',
       text: 'หัวข้อที่เลือก:',
       size: 'xs',
-      color: '#64748B',
+      color: THEME.textMuted,
     },
     {
       type: 'text',
       text: course.title,
       size: 'md',
       weight: 'bold',
-      color: '#0F172A',
+      color: THEME.headerTitle,
       wrap: true,
     },
     {
@@ -253,14 +293,14 @@ export function buildTutorContactMessage(course: CourseItem, env: AppEnv): FlexM
       text: `ค่าเรียน: ${course.priceLabel}`,
       size: 'sm',
       weight: 'bold',
-      color: '#0F766E',
+      color: THEME.accent,
       wrap: true,
     },
     {
       type: 'text',
       text: `กดปุ่มด้านล่างเพื่อทักไลน์ส่วนตัว${env.TUTOR_NAME} นัดวันเวลาเรียนหรือสอบถามรายละเอียดเพิ่มเติมได้เลยนะคะ`,
       size: 'sm',
-      color: '#334155',
+      color: THEME.textPrimary,
       wrap: true,
     },
   ];
@@ -269,8 +309,8 @@ export function buildTutorContactMessage(course: CourseItem, env: AppEnv): FlexM
     bodyContents.push({
       type: 'box',
       layout: 'vertical',
-      backgroundColor: '#F0FDFA',
-      cornerRadius: '8px',
+      backgroundColor: THEME.softBg,
+      cornerRadius: '10px',
       paddingAll: '12px',
       contents: [
         {
@@ -278,7 +318,7 @@ export function buildTutorContactMessage(course: CourseItem, env: AppEnv): FlexM
           text: `LINE ID ส่วนตัว: ${env.TUTOR_LINE_ID}`,
           size: 'sm',
           weight: 'bold',
-          color: '#0F766E',
+          color: THEME.headerTitle,
           wrap: true,
         },
       ],
@@ -291,15 +331,23 @@ export function buildTutorContactMessage(course: CourseItem, env: AppEnv): FlexM
     header: {
       type: 'box',
       layout: 'vertical',
-      backgroundColor: '#0F766E',
+      backgroundColor: THEME.headerBg,
       paddingAll: '18px',
       contents: [
         {
           type: 'text',
           text: `ติดต่อลงเรียนกับ${env.TUTOR_NAME}`,
-          color: '#FFFFFF',
+          color: THEME.headerTitle,
           size: 'lg',
           weight: 'bold',
+          wrap: true,
+        },
+        {
+          type: 'text',
+          text: 'กดปุ่มด้านล่างเพื่อทักไลน์ส่วนตัวได้เลยค่ะ',
+          color: THEME.headerSubtitle,
+          size: 'xs',
+          margin: 'xs',
           wrap: true,
         },
       ],
@@ -307,6 +355,7 @@ export function buildTutorContactMessage(course: CourseItem, env: AppEnv): FlexM
     body: {
       type: 'box',
       layout: 'vertical',
+      backgroundColor: THEME.bodyBg,
       spacing: 'md',
       paddingAll: '18px',
       contents: bodyContents,
@@ -314,13 +363,14 @@ export function buildTutorContactMessage(course: CourseItem, env: AppEnv): FlexM
     footer: {
       type: 'box',
       layout: 'vertical',
+      backgroundColor: THEME.bodyBg,
       spacing: 'sm',
       paddingAll: '16px',
       contents: [
         {
           type: 'button',
           style: 'primary',
-          color: '#06C755',
+          color: THEME.lineGreen,
           action: {
             type: 'uri',
             label: truncateLabel(`ทักไลน์ส่วนตัว${env.TUTOR_NAME}`, 40),
@@ -330,6 +380,7 @@ export function buildTutorContactMessage(course: CourseItem, env: AppEnv): FlexM
         {
           type: 'button',
           style: 'secondary',
+          color: THEME.pillBg,
           action: {
             type: 'postback',
             label: 'ดูบทเรียนอื่น',
@@ -355,22 +406,22 @@ export function buildSheetsCarouselMessage(catalog: Catalog): FlexMessage {
     header: {
       type: 'box',
       layout: 'vertical',
-      backgroundColor: '#EA580C',
-      paddingAll: '16px',
+      backgroundColor: THEME.headerBg,
+      paddingAll: '18px',
       contents: [
         {
           type: 'text',
-          text: 'ชีทสรุป PDF',
-          color: '#FFEDD5',
-          size: 'xs',
+          text: sheet.title,
+          color: THEME.headerTitle,
+          size: 'lg',
           weight: 'bold',
+          wrap: true,
         },
         {
           type: 'text',
-          text: sheet.title,
-          color: '#FFFFFF',
-          size: 'md',
-          weight: 'bold',
+          text: `ชีทสรุป PDF • ราคา ${sheet.price.toLocaleString('th-TH')} บาท`,
+          color: THEME.headerSubtitle,
+          size: 'xs',
           margin: 'xs',
           wrap: true,
         },
@@ -379,53 +430,45 @@ export function buildSheetsCarouselMessage(catalog: Catalog): FlexMessage {
     body: {
       type: 'box',
       layout: 'vertical',
+      backgroundColor: THEME.bodyBg,
       spacing: 'sm',
       paddingAll: '16px',
       contents: [
         {
-          type: 'text',
-          text: sheet.subtitle,
-          size: 'sm',
-          weight: 'bold',
-          color: '#0F172A',
-          wrap: true,
+          type: 'box',
+          layout: 'vertical',
+          backgroundColor: THEME.softBg,
+          cornerRadius: '10px',
+          paddingAll: '12px',
+          contents: [
+            {
+              type: 'text',
+              text: sheet.subtitle,
+              size: 'sm',
+              weight: 'bold',
+              color: THEME.headerTitle,
+              wrap: true,
+            },
+            {
+              type: 'text',
+              text: sheet.description,
+              size: 'xs',
+              color: THEME.textMuted,
+              margin: 'xs',
+              wrap: true,
+            },
+          ],
         },
-        {
-          type: 'text',
-          text: sheet.description,
-          size: 'xs',
-          color: '#475569',
-          wrap: true,
-        },
-        {
-          type: 'separator',
-          margin: 'sm',
-        },
-        {
-          type: 'text',
-          text: `ราคา ${sheet.price.toLocaleString('th-TH')} บาท`,
-          size: 'lg',
-          weight: 'bold',
-          color: '#EA580C',
-        },
-      ],
-    },
-    footer: {
-      type: 'box',
-      layout: 'vertical',
-      paddingAll: '12px',
-      contents: [
-        {
-          type: 'button',
-          style: 'primary',
-          color: '#EA580C',
+        makePillButton({
+          label: `ซื้อชุดนี้ (${sheet.price.toLocaleString('th-TH')} บาท)`,
+          primary: true,
           action: {
             type: 'postback',
             label: truncateLabel(`ซื้อชีท (${sheet.price} บาท)`, 40),
             data: `action=select_sheet&sheetId=${encodeURIComponent(sheet.id)}`,
             displayText: `ซื้อชีท: ${sheet.title}`,
           },
-        },
+        }),
       ],
     },
   }));
@@ -460,20 +503,20 @@ export function buildPaymentMessage(
     header: {
       type: 'box',
       layout: 'vertical',
-      backgroundColor: '#1E293B',
+      backgroundColor: THEME.headerBg,
       paddingAll: '18px',
       contents: [
         {
           type: 'text',
           text: 'ช่องทางการชำระเงิน',
-          color: '#FFFFFF',
+          color: THEME.headerTitle,
           size: 'lg',
           weight: 'bold',
         },
         {
           type: 'text',
           text: `รหัสออเดอร์: ${order.id}`,
-          color: '#CBD5E1',
+          color: THEME.headerSubtitle,
           size: 'xs',
           margin: 'xs',
         },
@@ -494,6 +537,7 @@ export function buildPaymentMessage(
     body: {
       type: 'box',
       layout: 'vertical',
+      backgroundColor: THEME.bodyBg,
       spacing: 'md',
       paddingAll: '18px',
       contents: [
@@ -502,34 +546,34 @@ export function buildPaymentMessage(
           text: sheet.title,
           size: 'md',
           weight: 'bold',
-          color: '#0F172A',
+          color: THEME.headerTitle,
           wrap: true,
         },
         {
           type: 'box',
           layout: 'vertical',
-          backgroundColor: '#FFF7ED',
-          cornerRadius: '8px',
+          backgroundColor: THEME.softBg,
+          cornerRadius: '10px',
           paddingAll: '12px',
           contents: [
             {
               type: 'text',
               text: 'ยอดเงินที่ต้องโอน',
               size: 'xs',
-              color: '#9A3412',
+              color: THEME.headerSubtitle,
             },
             {
               type: 'text',
               text: `${order.amount.toLocaleString('th-TH')} บาท`,
               size: 'xxl',
               weight: 'bold',
-              color: '#EA580C',
+              color: THEME.accent,
             },
             {
               type: 'text',
               text: accountLines.join('\n'),
               size: 'xs',
-              color: '#334155',
+              color: THEME.textPrimary,
               margin: 'xs',
               wrap: true,
             },
@@ -541,7 +585,7 @@ export function buildPaymentMessage(
             ? '1. สแกน QR Code ด้านบน หรือโอนเข้าบัญชีตามยอดที่ระบุ\n2. ส่งรูปสลิปการโอนเงินเข้ามาในแชทนี้ได้เลยนะคะ\n3. ระบบจะตรวจสลิปและส่งลิงก์ Google Drive ให้อัตโนมัติทันทีค่ะ'
             : '1. โอนเงินเข้าบัญชีด้านบนตามยอดที่ระบุ\n2. ส่งรูปสลิปการโอนเงินเข้ามาในแชทนี้ได้เลยนะคะ\n3. ระบบจะตรวจสลิปและส่งลิงก์ Google Drive ให้อัตโนมัติทันทีค่ะ',
           size: 'xs',
-          color: '#475569',
+          color: THEME.textMuted,
           wrap: true,
         },
       ],
@@ -549,11 +593,13 @@ export function buildPaymentMessage(
     footer: {
       type: 'box',
       layout: 'vertical',
+      backgroundColor: THEME.bodyBg,
       paddingAll: '12px',
       contents: [
         {
           type: 'button',
           style: 'secondary',
+          color: THEME.pillBg,
           action: {
             type: 'postback',
             label: 'เปลี่ยนชุดชีทที่ต้องการซื้อ',
@@ -585,14 +631,14 @@ export function buildSheetDeliveredMessage(
         ? `ไฟล์ที่ ${idx + 1}: ${file.url}`
         : file.url,
     size: 'xs',
-    color: '#0F766E',
+    color: THEME.accent,
     wrap: true,
   }));
 
   const linkButtons: messagingApi.FlexButton[] = sheet.driveUrls.map((file, idx) => ({
     type: 'button',
     style: 'primary',
-    color: '#15803D',
+    color: THEME.accent,
     action: {
       type: 'uri',
       label: truncateLabel(
@@ -612,20 +658,20 @@ export function buildSheetDeliveredMessage(
     header: {
       type: 'box',
       layout: 'vertical',
-      backgroundColor: '#15803D',
+      backgroundColor: THEME.successHeaderBg,
       paddingAll: '18px',
       contents: [
         {
           type: 'text',
           text: 'ตรวจสอบสลิปสำเร็จ!',
-          color: '#FFFFFF',
+          color: THEME.successTitle,
           size: 'lg',
           weight: 'bold',
         },
         {
           type: 'text',
           text: `ออเดอร์ ${order.id} • ยอด ${paidAmount.toLocaleString('th-TH')} บาท`,
-          color: '#DCFCE7',
+          color: THEME.successTitle,
           size: 'xs',
           margin: 'xs',
         },
@@ -634,6 +680,7 @@ export function buildSheetDeliveredMessage(
     body: {
       type: 'box',
       layout: 'vertical',
+      backgroundColor: THEME.bodyBg,
       spacing: 'md',
       paddingAll: '18px',
       contents: [
@@ -642,21 +689,21 @@ export function buildSheetDeliveredMessage(
           text: `ขอบคุณที่อุดหนุน ${sheet.title} นะคะ 💕`,
           size: 'md',
           weight: 'bold',
-          color: '#0F172A',
+          color: THEME.headerTitle,
           wrap: true,
         },
         {
           type: 'text',
           text: `เลขอ้างอิงสลิป: ${transRef}`,
           size: 'xs',
-          color: '#64748B',
+          color: THEME.textMuted,
           wrap: true,
         },
         {
           type: 'text',
           text: 'กดปุ่มด้านล่างเพื่อเข้าดาวน์โหลดไฟล์จาก Google Drive ได้เลยค่ะ',
           size: 'sm',
-          color: '#334155',
+          color: THEME.textPrimary,
           wrap: true,
         },
         ...linkTexts,
@@ -665,6 +712,7 @@ export function buildSheetDeliveredMessage(
     footer: {
       type: 'box',
       layout: 'vertical',
+      backgroundColor: THEME.bodyBg,
       spacing: 'sm',
       paddingAll: '16px',
       contents: linkButtons,
@@ -689,7 +737,7 @@ export function buildSlipRejectedMessage(
       type: 'text',
       text: reasonText,
       size: 'sm',
-      color: '#B91C1C',
+      color: THEME.errorTitle,
       wrap: true,
     },
   ];
@@ -699,6 +747,7 @@ export function buildSlipRejectedMessage(
       {
         type: 'separator',
         margin: 'md',
+        color: THEME.headerBg,
       },
       {
         type: 'text',
@@ -706,7 +755,7 @@ export function buildSlipRejectedMessage(
           'th-TH'
         )} บาท (${pendingOrder.id})`,
         size: 'xs',
-        color: '#475569',
+        color: THEME.textMuted,
         margin: 'md',
         wrap: true,
       }
@@ -722,13 +771,13 @@ export function buildSlipRejectedMessage(
       header: {
         type: 'box',
         layout: 'vertical',
-        backgroundColor: '#DC2626',
+        backgroundColor: THEME.errorHeaderBg,
         paddingAll: '16px',
         contents: [
           {
             type: 'text',
             text: 'ตรวจสอบสลิปไม่สำเร็จ',
-            color: '#FFFFFF',
+            color: THEME.errorTitle,
             size: 'md',
             weight: 'bold',
           },
@@ -737,6 +786,7 @@ export function buildSlipRejectedMessage(
       body: {
         type: 'box',
         layout: 'vertical',
+        backgroundColor: THEME.bodyBg,
         spacing: 'sm',
         paddingAll: '16px',
         contents,
@@ -744,11 +794,13 @@ export function buildSlipRejectedMessage(
       footer: {
         type: 'box',
         layout: 'vertical',
+        backgroundColor: THEME.bodyBg,
         paddingAll: '12px',
         contents: [
           {
             type: 'button',
             style: 'secondary',
+            color: THEME.pillBg,
             action: {
               type: 'postback',
               label: 'ดูรายการชีทเรียนอีกครั้ง',
