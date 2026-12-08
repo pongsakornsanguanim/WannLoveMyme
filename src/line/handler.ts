@@ -11,8 +11,8 @@ import { resolvePaymentImageUrl } from '../services/promptpay';
 import type { SlipVerifier } from '../services/slipVerifier';
 import {
   buildCoursesCarouselMessage,
-  buildPaymentMessage,
-  buildSheetDeliveredMessage,
+  buildPaymentMessages,
+  buildSheetDeliveredMessages,
   buildSheetsCarouselMessage,
   buildSlipRejectedMessage,
   buildTutorContactMessage,
@@ -39,8 +39,31 @@ export async function readableToBuffer(stream: Readable): Promise<Buffer> {
 export function createLineEventHandler(deps: LineHandlerDeps) {
   const { env, catalog, db, slipVerifier, replyMessage, downloadMessageContent } = deps;
 
+  const MENU_HINT_MESSAGE: messagingApi.TextMessage = {
+    type: 'text',
+    text: 'สามารถกดเลือกเมนูด้านล่างเพื่อ "ลงคอร์สเรียน" หรือ "ซื้อชีทเรียน" ได้เลยนะคะ',
+  };
+
+  async function replyIntroOnceOrHint(replyToken: string, userId?: string): Promise<void> {
+    if (userId && db.hasWelcomedUser(userId)) {
+      await replyMessage(replyToken, [MENU_HINT_MESSAGE]);
+      return;
+    }
+    if (userId) {
+      db.markUserWelcomed(userId);
+    }
+    await replyMessage(replyToken, buildWelcomeMessages(catalog, env));
+  }
+
   async function handleFollow(event: webhook.FollowEvent): Promise<void> {
     if (!event.replyToken) return;
+    const userId = event.source?.userId;
+    if (event.deliveryContext?.isRedelivery && userId && db.hasWelcomedUser(userId)) {
+      return;
+    }
+    if (userId) {
+      db.markUserWelcomed(userId);
+    }
     await replyMessage(event.replyToken, buildWelcomeMessages(catalog, env));
   }
 
@@ -52,6 +75,9 @@ export function createLineEventHandler(deps: LineHandlerDeps) {
 
     switch (action) {
       case 'intro': {
+        if (userId) {
+          db.markUserWelcomed(userId);
+        }
         await replyMessage(event.replyToken, buildWelcomeMessages(catalog, env));
         return;
       }
@@ -102,13 +128,14 @@ export function createLineEventHandler(deps: LineHandlerDeps) {
             '[PaymentImage] PUBLIC_BASE_URL is not an HTTPS URL or no payment image/PromptPay configured.'
           );
         }
-        await replyMessage(event.replyToken, [
-          buildPaymentMessage(order, sheet, env, paymentImage),
-        ]);
+        await replyMessage(
+          event.replyToken,
+          buildPaymentMessages(order, sheet, env, paymentImage)
+        );
         return;
       }
       default: {
-        await replyMessage(event.replyToken, buildWelcomeMessages(catalog, env));
+        await replyIntroOnceOrHint(event.replyToken, userId);
       }
     }
   }
@@ -139,25 +166,7 @@ export function createLineEventHandler(deps: LineHandlerDeps) {
       return;
     }
 
-    if (
-      normalized.includes('สวัสดี') ||
-      normalized.includes('แนะนำ') ||
-      normalized.includes('เมนู') ||
-      normalized.includes('เริ่ม') ||
-      normalized.includes('help') ||
-      normalized.includes('ช่วยเหลือ')
-    ) {
-      await replyMessage(event.replyToken, buildWelcomeMessages(catalog, env));
-      return;
-    }
-
-    await replyMessage(event.replyToken, [
-      {
-        type: 'text',
-        text: 'สามารถกดเลือกเมนูด้านล่าง หรือปุ่มด้านล่างข้อความนี้เพื่อ "ลงคอร์สเรียน" หรือ "ซื้อชีทเรียน" ได้เลยนะคะ',
-      },
-      ...buildWelcomeMessages(catalog, env),
-    ]);
+    await replyIntroOnceOrHint(event.replyToken, event.source?.userId);
   }
 
   async function handleImageMessage(
@@ -252,14 +261,16 @@ export function createLineEventHandler(deps: LineHandlerDeps) {
       return;
     }
 
-    await replyMessage(event.replyToken, [
-      buildSheetDeliveredMessage(
+    await replyMessage(
+      event.replyToken,
+      buildSheetDeliveredMessages(
         completed.order,
         sheet,
         verification.paidAmount,
-        verification.transRef
-      ),
-    ]);
+        verification.transRef,
+        catalog.tutor.displayName || env.TUTOR_NAME
+      )
+    );
   }
 
   return async function handleEvent(event: webhook.Event): Promise<void> {

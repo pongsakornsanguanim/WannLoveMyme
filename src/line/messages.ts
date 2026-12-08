@@ -9,21 +9,22 @@ type FlexBubble = messagingApi.FlexBubble;
 type FlexMessage = messagingApi.FlexMessage;
 
 const THEME = {
-  headerBg: '#FBCFE8',
-  headerTitle: '#831843',
-  headerSubtitle: '#9D174D',
+  headerBg: '#FFE4EF',
+  headerTitle: '#4A3B42',
+  headerSubtitle: '#7A6870',
   bodyBg: '#FFFFFF',
-  softBg: '#FDF2F8',
-  pillBg: '#FCE7F3',
-  pillText: '#831843',
-  accent: '#DB2777',
-  accentText: '#FFFFFF',
+  softBg: '#FFF6FA',
+  border: '#FADCE8',
+  pillBg: '#FFF0F6',
+  pillText: '#4A3B42',
+  accent: '#FAD1E3',
+  accentText: '#4A3B42',
   lineGreen: '#06C755',
   successHeaderBg: '#DCFCE7',
   successTitle: '#166534',
   errorHeaderBg: '#FEE2E2',
   errorTitle: '#991B1B',
-  textPrimary: '#1F2937',
+  textPrimary: '#374151',
   textMuted: '#6B7280',
 };
 
@@ -90,124 +91,29 @@ function groupCoursesIntoPages(courses: CourseItem[], maxPerCard = 8): CoursePag
 }
 
 export function buildWelcomeMessages(catalog: Catalog, env: AppEnv): Message[] {
-  const highlightBoxes: messagingApi.FlexComponent[] = catalog.tutor.highlights.map(
-    (item) => ({
-      type: 'box',
-      layout: 'horizontal',
-      spacing: 'sm',
-      contents: [
-        {
-          type: 'text',
-          text: '♥',
-          size: 'sm',
-          color: THEME.accent,
-          weight: 'bold',
-          flex: 0,
-        },
-        {
-          type: 'text',
-          text: item,
-          size: 'sm',
-          color: THEME.textPrimary,
-          wrap: true,
-          flex: 1,
-        },
-      ],
-    })
-  );
+  const text =
+    catalog.tutor.bio.trim() ||
+    `สวัสดีค่า ${catalog.tutor.displayName || env.TUTOR_NAME}นะคะ เลือกเมนูด้านล่างได้เลยค่ะ`;
 
-  const bodyContents: messagingApi.FlexComponent[] = [
+  const messages: Message[] = [
     {
       type: 'text',
-      text: catalog.tutor.bio,
-      size: 'sm',
-      color: THEME.textPrimary,
-      wrap: true,
+      text,
     },
   ];
 
-  if (highlightBoxes.length > 0) {
-    bodyContents.push(
-      { type: 'separator', margin: 'md', color: THEME.headerBg },
-      ...highlightBoxes
-    );
+  if (env.PUBLIC_BASE_URL && env.PUBLIC_BASE_URL.startsWith('https://')) {
+    for (const filename of catalog.tutor.reviewImages.slice(0, 4)) {
+      const imageUrl = `${env.PUBLIC_BASE_URL}/assets/reviews/${encodeURIComponent(filename)}`;
+      messages.push({
+        type: 'image',
+        originalContentUrl: imageUrl,
+        previewImageUrl: imageUrl,
+      });
+    }
   }
 
-  const bubble: FlexBubble = {
-    type: 'bubble',
-    size: 'mega',
-    header: {
-      type: 'box',
-      layout: 'vertical',
-      backgroundColor: THEME.headerBg,
-      paddingAll: '20px',
-      contents: [
-        {
-          type: 'text',
-          text: `สวัสดีค่า ${catalog.tutor.displayName || env.TUTOR_NAME}`,
-          color: THEME.headerTitle,
-          size: 'xl',
-          weight: 'bold',
-          wrap: true,
-        },
-        {
-          type: 'text',
-          text: catalog.tutor.headline,
-          color: THEME.headerSubtitle,
-          size: 'sm',
-          margin: 'xs',
-          wrap: true,
-        },
-      ],
-    },
-    body: {
-      type: 'box',
-      layout: 'vertical',
-      backgroundColor: THEME.bodyBg,
-      spacing: 'md',
-      paddingAll: '20px',
-      contents: bodyContents,
-    },
-    footer: {
-      type: 'box',
-      layout: 'horizontal',
-      backgroundColor: THEME.bodyBg,
-      spacing: 'sm',
-      paddingAll: '16px',
-      contents: [
-        {
-          type: 'button',
-          style: 'primary',
-          color: THEME.accent,
-          action: {
-            type: 'postback',
-            label: 'ลงคอร์สเรียน',
-            data: 'action=menu_courses',
-            displayText: 'ลงคอร์สเรียน',
-          },
-        },
-        {
-          type: 'button',
-          style: 'secondary',
-          color: THEME.pillBg,
-          action: {
-            type: 'postback',
-            label: 'ซื้อชีทเรียน',
-            data: 'action=menu_sheets',
-            displayText: 'ซื้อชีทเรียน',
-          },
-        },
-      ],
-    },
-  };
-
-  const flex: FlexMessage = {
-    type: 'flex',
-    altText: `ยินดีต้อนรับสู่ ${catalog.tutor.displayName} — กดเลือกลงคอร์สเรียนหรือซื้อชีทเรียนได้เลยนะคะ`,
-    contents: bubble,
-  };
-
-  return [flex];
+  return messages;
 }
 
 export function buildCoursesCarouselMessage(catalog: Catalog): FlexMessage {
@@ -293,7 +199,7 @@ export function buildTutorContactMessage(course: CourseItem, env: AppEnv): FlexM
       text: `ค่าเรียน: ${course.priceLabel}`,
       size: 'sm',
       weight: 'bold',
-      color: THEME.accent,
+      color: THEME.headerSubtitle,
       wrap: true,
     },
     {
@@ -483,12 +389,12 @@ export function buildSheetsCarouselMessage(catalog: Catalog): FlexMessage {
   };
 }
 
-export function buildPaymentMessage(
+export function buildPaymentMessages(
   order: OrderRecord,
   sheet: SheetItem,
   env: AppEnv,
   paymentImage: PaymentImageResolution
-): FlexMessage {
+): Message[] {
   const accountLines: string[] = [];
   if (env.PAYMENT_ACCOUNT_NUMBER.trim()) {
     accountLines.push(`เลขบัญชี: ${env.PAYMENT_ACCOUNT_NUMBER}`);
@@ -522,18 +428,6 @@ export function buildPaymentMessage(
         },
       ],
     },
-    ...(paymentImage.url
-      ? {
-          hero: {
-            type: 'image',
-            url: paymentImage.url,
-            size: 'full',
-            aspectRatio: paymentImage.isCustomCard ? '828:1174' : '1:1',
-            aspectMode: 'fit',
-            backgroundColor: '#FFFFFF',
-          },
-        }
-      : {}),
     body: {
       type: 'box',
       layout: 'vertical',
@@ -567,7 +461,7 @@ export function buildPaymentMessage(
               text: `${order.amount.toLocaleString('th-TH')} บาท`,
               size: 'xxl',
               weight: 'bold',
-              color: THEME.accent,
+              color: THEME.headerTitle,
             },
             {
               type: 'text',
@@ -582,7 +476,7 @@ export function buildPaymentMessage(
         {
           type: 'text',
           text: paymentImage.url
-            ? '1. สแกน QR Code ด้านบน หรือโอนเข้าบัญชีตามยอดที่ระบุ\n2. ส่งรูปสลิปการโอนเงินเข้ามาในแชทนี้ได้เลยนะคะ\n3. ระบบจะตรวจสลิปและส่งลิงก์ Google Drive ให้อัตโนมัติทันทีค่ะ'
+            ? '1. สแกน QR Code ด้านล่าง หรือโอนเข้าบัญชีตามยอดที่ระบุ\n2. ส่งรูปสลิปการโอนเงินเข้ามาในแชทนี้ได้เลยนะคะ\n3. ระบบจะตรวจสลิปและส่งลิงก์ Google Drive ให้อัตโนมัติทันทีค่ะ'
             : '1. โอนเงินเข้าบัญชีด้านบนตามยอดที่ระบุ\n2. ส่งรูปสลิปการโอนเงินเข้ามาในแชทนี้ได้เลยนะคะ\n3. ระบบจะตรวจสลิปและส่งลิงก์ Google Drive ให้อัตโนมัติทันทีค่ะ',
           size: 'xs',
           color: THEME.textMuted,
@@ -611,19 +505,31 @@ export function buildPaymentMessage(
     },
   };
 
-  return {
+  const flexMessage: FlexMessage = {
     type: 'flex',
     altText: `ยอดโอน ${order.amount} บาท สำหรับ ${sheet.title} — โอนแล้วส่งสลิปในแชทนี้ได้เลยนะคะ`,
     contents: bubble,
   };
+
+  if (paymentImage.url) {
+    const imageMessage: messagingApi.ImageMessage = {
+      type: 'image',
+      originalContentUrl: paymentImage.url,
+      previewImageUrl: paymentImage.url,
+    };
+    return [flexMessage, imageMessage];
+  }
+
+  return [flexMessage];
 }
 
-export function buildSheetDeliveredMessage(
+export function buildSheetDeliveredMessages(
   order: OrderRecord,
   sheet: SheetItem,
   paidAmount: number,
-  transRef: string
-): FlexMessage {
+  transRef: string,
+  tutorName = 'พี่หวาน'
+): Message[] {
   const linkTexts: messagingApi.FlexComponent[] = sheet.driveUrls.map((file, idx) => ({
     type: 'text',
     text:
@@ -631,16 +537,12 @@ export function buildSheetDeliveredMessage(
         ? `ไฟล์ที่ ${idx + 1}: ${file.url}`
         : file.url,
     size: 'xs',
-    color: THEME.accent,
+    color: THEME.headerSubtitle,
     wrap: true,
   }));
 
-  const linkButtons: messagingApi.FlexButton[] = sheet.driveUrls.map((file, idx) => ({
-    type: 'button',
-    style: 'primary',
-    color: THEME.accent,
-    action: {
-      type: 'uri',
+  const linkButtons: messagingApi.FlexBox[] = sheet.driveUrls.map((file, idx) =>
+    makePillButton({
       label: truncateLabel(
         file.label ||
           (sheet.driveUrls.length > 1
@@ -648,9 +550,20 @@ export function buildSheetDeliveredMessage(
             : 'เปิด Google Drive รับชีทเรียน'),
         40
       ),
-      uri: file.url,
-    },
-  }));
+      primary: true,
+      action: {
+        type: 'uri',
+        label: truncateLabel(
+          file.label ||
+            (sheet.driveUrls.length > 1
+              ? `เปิด Google Drive ไฟล์ที่ ${idx + 1}`
+              : 'เปิด Google Drive รับชีทเรียน'),
+          40
+        ),
+        uri: file.url,
+      },
+    })
+  );
 
   const bubble: FlexBubble = {
     type: 'bubble',
@@ -686,7 +599,7 @@ export function buildSheetDeliveredMessage(
       contents: [
         {
           type: 'text',
-          text: `ขอบคุณที่อุดหนุน ${sheet.title} นะคะ 💕`,
+          text: sheet.title,
           size: 'md',
           weight: 'bold',
           color: THEME.headerTitle,
@@ -719,13 +632,20 @@ export function buildSheetDeliveredMessage(
     },
   };
 
-  return {
+  const flexMessage: FlexMessage = {
     type: 'flex',
     altText: `ชำระเงินสำเร็จ! ลิงก์ Google Drive สำหรับ ${sheet.title}: ${sheet.driveUrls
       .map((d) => d.url)
       .join(' , ')}`,
     contents: bubble,
   };
+
+  const thankYouMessage: messagingApi.TextMessage = {
+    type: 'text',
+    text: `ขอบคุณที่มาอุดหนุน${tutorName}นะคะ ไว้โอกาสหน้ามาอุดหนุนใหม่นะคะ ร้ากเด้กๆน้า 🩷`,
+  };
+
+  return [flexMessage, thankYouMessage];
 }
 
 export function buildSlipRejectedMessage(
@@ -747,7 +667,7 @@ export function buildSlipRejectedMessage(
       {
         type: 'separator',
         margin: 'md',
-        color: THEME.headerBg,
+        color: THEME.border,
       },
       {
         type: 'text',

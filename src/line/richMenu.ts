@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { messagingApi } from '@line/bot-sdk';
@@ -5,14 +6,19 @@ import type { AppEnv } from '../config/env';
 
 export const RICH_MENU_NAME = 'Tutor Main Menu';
 
-export function buildRichMenuPayload(): messagingApi.RichMenuRequest {
+export function computeRichMenuName(imageBuffer: Buffer): string {
+  const hash = crypto.createHash('sha256').update(imageBuffer).digest('hex').slice(0, 8);
+  return `${RICH_MENU_NAME} (${hash})`;
+}
+
+export function buildRichMenuPayload(name: string = RICH_MENU_NAME): messagingApi.RichMenuRequest {
   return {
     size: {
       width: 2500,
       height: 843,
     },
     selected: true,
-    name: RICH_MENU_NAME,
+    name,
     chatBarText: 'เมนูหลัก',
     areas: [
       {
@@ -46,6 +52,9 @@ export async function ensureRichMenu(
     throw new Error(`Rich Menu image not found at ${imagePath}`);
   }
 
+  const imageBuffer = fs.readFileSync(imagePath);
+  const targetName = computeRichMenuName(imageBuffer);
+
   const client = new messagingApi.MessagingApiClient({
     channelAccessToken: env.LINE_CHANNEL_ACCESS_TOKEN,
   });
@@ -54,9 +63,10 @@ export async function ensureRichMenu(
   });
 
   const existing = await client.getRichMenuList();
-  const matching = (existing.richmenus ?? []).filter(
-    (menu) => menu.name === RICH_MENU_NAME
+  const managed = (existing.richmenus ?? []).filter(
+    (menu) => menu.name === RICH_MENU_NAME || menu.name.startsWith(`${RICH_MENU_NAME} (`)
   );
+  const matching = managed.filter((menu) => menu.name === targetName);
 
   if (!options.force && matching.length > 0) {
     const existingId = matching[0].richMenuId;
@@ -81,20 +91,19 @@ export async function ensureRichMenu(
     }
   }
 
-  for (const menu of matching) {
+  for (const menu of managed) {
     await client.deleteRichMenu(menu.richMenuId);
     console.log(`[RichMenu] Deleted previous rich menu: ${menu.richMenuId}`);
   }
 
-  const { richMenuId } = await client.createRichMenu(buildRichMenuPayload());
+  const { richMenuId } = await client.createRichMenu(buildRichMenuPayload(targetName));
 
-  const imageBuffer = fs.readFileSync(imagePath);
   await blobClient.setRichMenuImage(
     richMenuId,
     new Blob([new Uint8Array(imageBuffer)], { type: 'image/png' })
   );
 
   await client.setDefaultRichMenu(richMenuId);
-  console.log(`[RichMenu] Created and set as default: ${richMenuId}`);
+  console.log(`[RichMenu] Created and set as default: ${richMenuId} (${targetName})`);
   return richMenuId;
 }
