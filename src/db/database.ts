@@ -93,6 +93,11 @@ export class BotDatabase {
         course_title TEXT NOT NULL,
         created_at TEXT NOT NULL
       );
+
+      CREATE TABLE IF NOT EXISTS welcomed_users (
+        user_id TEXT PRIMARY KEY,
+        welcomed_at TEXT NOT NULL
+      );
     `);
   }
 
@@ -219,6 +224,22 @@ export class BotDatabase {
          VALUES (?, ?, ?, ?)`
       )
       .run(userId, courseId, courseTitle, new Date().toISOString());
+  }
+
+  hasWelcomedUser(userId: string): boolean {
+    const row = this.db
+      .prepare(`SELECT 1 FROM welcomed_users WHERE user_id = ?`)
+      .get(userId);
+    return Boolean(row);
+  }
+
+  markUserWelcomed(userId: string): void {
+    this.db
+      .prepare(
+        `INSERT OR IGNORE INTO welcomed_users (user_id, welcomed_at)
+         VALUES (?, ?)`
+      )
+      .run(userId, new Date().toISOString());
   }
 
   close(): void {
