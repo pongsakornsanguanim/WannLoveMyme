@@ -7,7 +7,7 @@ import { loadCatalog } from '../src/config/catalog';
 import { loadEnv } from '../src/config/env';
 import { BotDatabase } from '../src/db/database';
 import { createLineEventHandler } from '../src/line/handler';
-import { buildRichMenuPayload } from '../src/line/richMenu';
+import { buildRichMenuPayload, computeRichMenuName } from '../src/line/richMenu';
 import {
   buildPromptPayPayload,
   buildQrImageUrl,
@@ -355,8 +355,38 @@ describe('Tutor LINE Bot flows', () => {
     } as webhook.FollowEvent);
 
     expect(replies).toHaveLength(1);
-    const welcomeJson = JSON.stringify(replies[0].messages[0]);
-    expect(welcomeJson).toContain('พี่หวาน');
+    expect(replies[0].messages).toHaveLength(3);
+    expect(replies[0].messages[0].type).toBe('text');
+    const welcomeText = (replies[0].messages[0] as messagingApi.TextMessage).text;
+    expect(welcomeText).toContain('พี่หวาน');
+    expect(welcomeText.match(/สวัสดีค่า/g)?.length).toBe(1);
+
+    const review1 = replies[0].messages[1] as messagingApi.ImageMessage;
+    const review2 = replies[0].messages[2] as messagingApi.ImageMessage;
+    expect(review1.type).toBe('image');
+    expect(review1.originalContentUrl).toBe('https://bot.example.com/assets/reviews/review-1.jpg');
+    expect(review2.type).toBe('image');
+    expect(review2.originalContentUrl).toBe('https://bot.example.com/assets/reviews/review-2.jpg');
+
+    // 1b. Subsequent chat messages do NOT repeat the intro message
+    await handleEvent({
+      type: 'message',
+      replyToken: 'rt-1b',
+      timestamp: Date.now(),
+      mode: 'active',
+      source: { type: 'user', userId: 'U-100' },
+      message: { type: 'text', id: 'm-1b', text: 'สวัสดีค่ะ' },
+      webhookEventId: 'ev-1b',
+      deliveryContext: { isRedelivery: false },
+    } as webhook.MessageEvent);
+
+    expect(replies).toHaveLength(2);
+    expect(replies[1].messages).toHaveLength(1);
+    expect(replies[1].messages[0].type).toBe('text');
+    const hintText = (replies[1].messages[0] as messagingApi.TextMessage).text;
+    expect(hintText).not.toContain('พี่ชื่อพี่หวาน');
+    expect(hintText).toContain('เมนูด้านล่าง');
+    expect(hintText).not.toContain('ปุ่มด้านล่างข้อความนี้');
 
     // 2. Menu courses shows all 22 chapters across carousel bubbles
     await handleEvent({
@@ -370,10 +400,13 @@ describe('Tutor LINE Bot flows', () => {
       deliveryContext: { isRedelivery: false },
     } as webhook.PostbackEvent);
 
-    const carousel = replies[1].messages[0] as messagingApi.FlexMessage;
+    const carousel = replies[2].messages[0] as messagingApi.FlexMessage;
     expect(carousel.contents.type).toBe('carousel');
     const carouselJson = JSON.stringify(carousel);
     expect(carouselJson).toContain('เริ่มต้น 100 บาท/ชม.');
+    expect(carouselJson).not.toContain('#DB2777');
+    expect(carouselJson).not.toContain('#831843');
+    expect(carouselJson).not.toContain('#9D174D');
     for (const course of catalog.courses) {
       expect(carouselJson).toContain(course.id);
     }
@@ -390,9 +423,10 @@ describe('Tutor LINE Bot flows', () => {
       deliveryContext: { isRedelivery: false },
     } as webhook.PostbackEvent);
 
-    const contactJson = JSON.stringify(replies[2].messages[0]);
+    const contactJson = JSON.stringify(replies[3].messages[0]);
     expect(contactJson).toContain('https://line.me/ti/p/yRyvWzG7jE');
     expect(contactJson).toContain(catalog.courses[0].title);
+    expect(contactJson).not.toContain('#DB2777');
     db.close();
   });
 
@@ -434,10 +468,18 @@ describe('Tutor LINE Bot flows', () => {
     expect(pendingOrder).toBeDefined();
     expect(pendingOrder?.amount).toBe(59);
 
-    const paymentJson = JSON.stringify(replies[0].messages[0]);
-    expect(paymentJson).toContain('59 บาท');
-    expect(paymentJson).toContain('https://bot.example.com/assets/payment-qr');
-    expect(paymentJson).toContain('237-1-35993-4');
+    expect(replies[0].messages).toHaveLength(2);
+    const paymentCard = replies[0].messages[0] as messagingApi.FlexMessage;
+    expect(paymentCard.type).toBe('flex');
+    expect((paymentCard.contents as messagingApi.FlexBubble).hero).toBeUndefined();
+    const paymentCardJson = JSON.stringify(paymentCard);
+    expect(paymentCardJson).toContain('59 บาท');
+    expect(paymentCardJson).toContain('237-1-35993-4');
+
+    const paymentImageMsg = replies[0].messages[1] as messagingApi.ImageMessage;
+    expect(paymentImageMsg.type).toBe('image');
+    expect(paymentImageMsg.originalContentUrl).toBe('https://bot.example.com/assets/payment-qr');
+    expect(paymentImageMsg.previewImageUrl).toBe('https://bot.example.com/assets/payment-qr');
 
     // 2. User sends payment slip image
     await handleEvent({
@@ -451,9 +493,17 @@ describe('Tutor LINE Bot flows', () => {
       deliveryContext: { isRedelivery: false },
     } as webhook.MessageEvent);
 
+    expect(replies[1].messages).toHaveLength(2);
     const deliveredJson = JSON.stringify(replies[1].messages[0]);
     expect(deliveredJson).toContain(probabilitySheet.driveUrls[0].url);
     expect(deliveredJson).toContain(probabilitySheet.driveUrls[1].url);
+    expect(deliveredJson).not.toContain('ขอบคุณ');
+
+    const thankYouMsg = replies[1].messages[1] as messagingApi.TextMessage;
+    expect(thankYouMsg.type).toBe('text');
+    expect(thankYouMsg.text).toBe(
+      'ขอบคุณที่มาอุดหนุนพี่หวานนะคะ ไว้โอกาสหน้ามาอุดหนุนใหม่นะคะ ร้ากเด้กๆน้า 🩷'
+    );
     expect(db.getOrderById(pendingOrder!.id)?.status).toBe('paid');
 
     // 3. User starts another order (เอกนาม 39 บาท) and tries to reuse the EXACT SAME slip image
@@ -521,6 +571,17 @@ describe('Tutor LINE Bot flows', () => {
       expect(cardRes.status).toBe(200);
       expect(cardRes.headers.get('content-type')).toContain('image/jpeg');
 
+      const review1Res = await fetch(`${baseUrl}/assets/reviews/review-1.jpg`);
+      expect(review1Res.status).toBe(200);
+      expect(review1Res.headers.get('content-type')).toContain('image/jpeg');
+
+      const review2Res = await fetch(`${baseUrl}/assets/reviews/review-2.jpg`);
+      expect(review2Res.status).toBe(200);
+      expect(review2Res.headers.get('content-type')).toContain('image/jpeg');
+
+      const badReviewRes = await fetch(`${baseUrl}/assets/reviews/secret.txt`);
+      expect(badReviewRes.status).toBe(400);
+
       const sig = signOrderToken(order.id, env.LINE_CHANNEL_SECRET);
       const qrRes = await fetch(`${baseUrl}/qr/${order.id}/${sig}.png`);
       expect(qrRes.status).toBe(200);
@@ -536,8 +597,10 @@ describe('Tutor LINE Bot flows', () => {
     }
   });
 
-  it('builds valid LINE Rich Menu payload with chatBarText within 14 chars', () => {
-    const menu = buildRichMenuPayload();
+  it('builds valid LINE Rich Menu payload with chatBarText within 14 chars and image hash name', () => {
+    const versionedName = computeRichMenuName(Buffer.from('pastel-pink-white'));
+    const menu = buildRichMenuPayload(versionedName);
+    expect(menu.name).toMatch(/^Tutor Main Menu \([a-f0-9]{8}\)$/);
     expect(menu.chatBarText.length).toBeLessThanOrEqual(14);
     expect(menu.size).toEqual({ width: 2500, height: 843 });
     expect(menu.areas).toHaveLength(2);
