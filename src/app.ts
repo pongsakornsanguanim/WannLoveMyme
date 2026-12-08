@@ -81,6 +81,16 @@ export function createApp(options: CreateAppOptions) {
     res.sendFile(resolved);
   });
 
+  app.get('/assets/tutor-line-qr', (_req: Request, res: Response) => {
+    const resolved = path.resolve(process.cwd(), 'assets/tutor-line-qr.jpg');
+    if (!fs.existsSync(resolved)) {
+      res.status(404).send('Tutor QR image not found');
+      return;
+    }
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.sendFile(resolved);
+  });
+
   app.get('/assets/reviews/:filename', (req: Request, res: Response) => {
     const filename = Array.isArray(req.params.filename)
       ? req.params.filename[0]
