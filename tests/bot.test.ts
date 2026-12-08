@@ -326,8 +326,8 @@ describe('SlipVerifier', () => {
 });
 
 describe('Tutor LINE Bot flows', () => {
-  it('handles follow -> all 22 course chapters -> P Waan LINE link', async () => {
-    const env = createTestEnv();
+  it('handles follow -> all 22 course chapters -> P Waan LINE button + QR image (without exposing LINE ID)', async () => {
+    const env = createTestEnv({ TUTOR_LINE_ID: 'secret-line-id-should-never-show' });
     const catalog = loadCatalog();
     const db = new BotDatabase(':memory:');
     const replies: Array<{ replyToken: string; messages: messagingApi.Message[] }> = [];
@@ -423,10 +423,18 @@ describe('Tutor LINE Bot flows', () => {
       deliveryContext: { isRedelivery: false },
     } as webhook.PostbackEvent);
 
+    expect(replies[3].messages).toHaveLength(2);
     const contactJson = JSON.stringify(replies[3].messages[0]);
     expect(contactJson).toContain('https://line.me/ti/p/yRyvWzG7jE');
     expect(contactJson).toContain(catalog.courses[0].title);
+    expect(contactJson).not.toContain('LINE ID');
+    expect(contactJson).not.toContain('secret-line-id-should-never-show');
     expect(contactJson).not.toContain('#DB2777');
+
+    const tutorQrMsg = replies[3].messages[1] as messagingApi.ImageMessage;
+    expect(tutorQrMsg.type).toBe('image');
+    expect(tutorQrMsg.originalContentUrl).toBe('https://bot.example.com/assets/tutor-line-qr');
+    expect(tutorQrMsg.previewImageUrl).toBe('https://bot.example.com/assets/tutor-line-qr');
     db.close();
   });
 
@@ -570,6 +578,10 @@ describe('Tutor LINE Bot flows', () => {
       const cardRes = await fetch(`${baseUrl}/assets/payment-qr`);
       expect(cardRes.status).toBe(200);
       expect(cardRes.headers.get('content-type')).toContain('image/jpeg');
+
+      const tutorQrRes = await fetch(`${baseUrl}/assets/tutor-line-qr`);
+      expect(tutorQrRes.status).toBe(200);
+      expect(tutorQrRes.headers.get('content-type')).toContain('image/jpeg');
 
       const review1Res = await fetch(`${baseUrl}/assets/reviews/review-1.jpg`);
       expect(review1Res.status).toBe(200);
