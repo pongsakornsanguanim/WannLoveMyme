@@ -15,7 +15,7 @@ import {
   buildSheetDeliveredMessages,
   buildSheetsCarouselMessage,
   buildSlipRejectedMessage,
-  buildTutorContactMessage,
+  buildTutorContactMessages,
   buildWelcomeMessages,
 } from './messages';
 
@@ -102,7 +102,7 @@ export function createLineEventHandler(deps: LineHandlerDeps) {
         if (userId) {
           db.recordCourseInquiry(userId, course.id, course.title);
         }
-        await replyMessage(event.replyToken, [buildTutorContactMessage(course, env)]);
+        await replyMessage(event.replyToken, buildTutorContactMessages(course, env));
         return;
       }
       case 'select_sheet': {

@@ -178,7 +178,7 @@ export function buildCoursesCarouselMessage(catalog: Catalog): FlexMessage {
   };
 }
 
-export function buildTutorContactMessage(course: CourseItem, env: AppEnv): FlexMessage {
+export function buildTutorContactMessages(course: CourseItem, env: AppEnv): Message[] {
   const bodyContents: messagingApi.FlexComponent[] = [
     {
       type: 'text',
@@ -204,32 +204,12 @@ export function buildTutorContactMessage(course: CourseItem, env: AppEnv): FlexM
     },
     {
       type: 'text',
-      text: `กดปุ่มด้านล่างเพื่อทักไลน์ส่วนตัว${env.TUTOR_NAME} นัดวันเวลาเรียนหรือสอบถามรายละเอียดเพิ่มเติมได้เลยนะคะ`,
+      text: `กดปุ่มหรือสแกน QR Code ด้านล่างเพื่อทักไลน์ส่วนตัว${env.TUTOR_NAME} นัดวันเวลาเรียนหรือสอบถามรายละเอียดเพิ่มเติมได้เลยนะคะ`,
       size: 'sm',
       color: THEME.textPrimary,
       wrap: true,
     },
   ];
-
-  if (env.TUTOR_LINE_ID.trim()) {
-    bodyContents.push({
-      type: 'box',
-      layout: 'vertical',
-      backgroundColor: THEME.softBg,
-      cornerRadius: '10px',
-      paddingAll: '12px',
-      contents: [
-        {
-          type: 'text',
-          text: `LINE ID ส่วนตัว: ${env.TUTOR_LINE_ID}`,
-          size: 'sm',
-          weight: 'bold',
-          color: THEME.headerTitle,
-          wrap: true,
-        },
-      ],
-    });
-  }
 
   const bubble: FlexBubble = {
     type: 'bubble',
@@ -250,7 +230,7 @@ export function buildTutorContactMessage(course: CourseItem, env: AppEnv): FlexM
         },
         {
           type: 'text',
-          text: 'กดปุ่มด้านล่างเพื่อทักไลน์ส่วนตัวได้เลยค่ะ',
+          text: 'กดปุ่มหรือสแกน QR Code ด้านล่างได้เลยค่ะ',
           color: THEME.headerSubtitle,
           size: 'xs',
           margin: 'xs',
@@ -298,11 +278,25 @@ export function buildTutorContactMessage(course: CourseItem, env: AppEnv): FlexM
     },
   };
 
-  return {
+  const flexMessage: FlexMessage = {
     type: 'flex',
     altText: `ทักไลน์ส่วนตัว${env.TUTOR_NAME} สำหรับ ${course.title}: ${env.TUTOR_LINE_URL}`,
     contents: bubble,
   };
+
+  if (env.PUBLIC_BASE_URL && env.PUBLIC_BASE_URL.startsWith('https://')) {
+    const qrUrl = `${env.PUBLIC_BASE_URL}/assets/tutor-line-qr`;
+    return [
+      flexMessage,
+      {
+        type: 'image',
+        originalContentUrl: qrUrl,
+        previewImageUrl: qrUrl,
+      },
+    ];
+  }
+
+  return [flexMessage];
 }
 
 export function buildSheetsCarouselMessage(catalog: Catalog): FlexMessage {
