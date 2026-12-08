@@ -29,6 +29,7 @@ const CatalogSchema = z.object({
     headline: z.string().min(1),
     bio: z.string().min(1),
     highlights: z.array(z.string().min(1)).default([]),
+    reviewImages: z.array(z.string().min(1)).default([]),
   }),
   courseRateLabel: z.string().min(1).default('เริ่มต้น 100 บาท/ชม.'),
   courses: z.array(CourseSchema).min(1),
