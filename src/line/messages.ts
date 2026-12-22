@@ -327,27 +327,25 @@ export function buildTutorContactMessages(course: CourseItem, env: AppEnv): Mess
       spacing: 'sm',
       paddingAll: '16px',
       contents: [
-        {
-          type: 'button',
-          style: 'primary',
-          color: THEME.lineGreen,
+        makePillButton({
+          label: truncateLabel(`ทักไลน์ส่วนตัว${env.TUTOR_NAME}`, 40),
+          primary: true,
           action: {
             type: 'uri',
             label: truncateLabel(`ทักไลน์ส่วนตัว${env.TUTOR_NAME}`, 40),
             uri: env.TUTOR_LINE_URL,
           },
-        },
-        {
-          type: 'button',
-          style: 'secondary',
-          color: THEME.pillBg,
+        }),
+        makePillButton({
+          label: 'ดูบทเรียนอื่น',
+          primary: false,
           action: {
             type: 'postback',
             label: 'ดูบทเรียนอื่น',
             data: 'action=menu_courses',
             displayText: 'ดูบทคอร์สเรียนทั้งหมด',
           },
-        },
+        }),
       ],
     },
   };
