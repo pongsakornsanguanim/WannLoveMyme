@@ -289,6 +289,116 @@ describe('SlipVerifier', () => {
     }
   });
 
+  it('accepts TrueMoney PromptPay slips (abbreviated English name + PromptPay e-Wallet proxy) and rejects unrelated e-Wallet with same 00499 prefix', async () => {
+    const defaultEnv = loadEnv({
+      LINE_CHANNEL_ACCESS_TOKEN: 'test-token',
+      LINE_CHANNEL_SECRET: 'test-secret',
+      SLIP_PROVIDER: 'slipok',
+      SLIPOK_BRANCH_ID: '12345',
+      SLIPOK_API_KEY: 'api-key',
+    });
+
+    // 1. TrueMoney PromptPay slip with "Miss Kwanthida L" and NO proxy/account returned (matched via default English name)
+    const trueMoneyNameOnly: FetchLike = async () =>
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: {
+            transRef: '50061694212836',
+            amount: 39,
+            transTimestamp: new Date().toISOString(),
+            receiver: { displayName: 'Miss Kwanthida L' },
+          },
+        }),
+        { status: 200 }
+      );
+
+    const res1 = await new SlipVerifier(defaultEnv, trueMoneyNameOnly).verify({
+      imageBuffer: Buffer.from('truemoney-slip-1'),
+      expectedAmount: 39,
+      orderId: 'ORD-TMN-1',
+    });
+    expect(res1.ok).toBe(true);
+
+    // 2. TrueMoney PromptPay slip when VERIFY_RECEIVER_NAME only has Thai name,
+    //    receiver.account.value is masked/unrelated, and receiver.proxy.value has PromptPay e-Wallet ID
+    const thaiOnlyEnv = createTestEnv({
+      SLIP_PROVIDER: 'slipok',
+      SLIPOK_BRANCH_ID: '12345',
+      SLIPOK_API_KEY: 'api-key',
+      PROMPTPAY_ID: '004999249722025',
+      VERIFY_RECEIVER_NAME: 'ขวัญธิดา',
+    });
+
+    const trueMoneyWithProxy: FetchLike = async () =>
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: {
+            transRef: '50061694212837',
+            amount: 39,
+            transTimestamp: new Date().toISOString(),
+            receiver: {
+              displayName: 'Miss Kwanthida L',
+              account: { value: 'xxx-x-xxxxx-x' },
+              proxy: { value: '00499-924-972-2025' },
+            },
+          },
+        }),
+        { status: 200 }
+      );
+
+    const res2 = await new SlipVerifier(thaiOnlyEnv, trueMoneyWithProxy).verify({
+      imageBuffer: Buffer.from('truemoney-slip-2'),
+      expectedAmount: 39,
+      orderId: 'ORD-TMN-2',
+    });
+    expect(res2.ok).toBe(true);
+
+    // 3. Abbreviated surname matches full English VERIFY_RECEIVER_NAME ("Kwanthida Liaophanit")
+    const fullEnglishEnv = createTestEnv({
+      SLIP_PROVIDER: 'slipok',
+      SLIPOK_BRANCH_ID: '12345',
+      SLIPOK_API_KEY: 'api-key',
+      VERIFY_RECEIVER_NAME: 'ขวัญธิดา,Kwanthida Liaophanit',
+    });
+
+    const res3 = await new SlipVerifier(fullEnglishEnv, trueMoneyNameOnly).verify({
+      imageBuffer: Buffer.from('truemoney-slip-3'),
+      expectedAmount: 39,
+      orderId: 'ORD-TMN-3',
+    });
+    expect(res3.ok).toBe(true);
+
+    // 4. Rejects an unrelated K+ e-Wallet that merely shares the "00499" prefix
+    const unrelatedWallet: FetchLike = async () =>
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: {
+            transRef: '50061694212838',
+            amount: 39,
+            transTimestamp: new Date().toISOString(),
+            receiver: {
+              displayName: 'Mr Somchai J',
+              proxy: { value: '00499-111-222-3333' },
+            },
+          },
+        }),
+        { status: 200 }
+      );
+
+    const res4 = await new SlipVerifier(defaultEnv, unrelatedWallet).verify({
+      imageBuffer: Buffer.from('truemoney-slip-wrong'),
+      expectedAmount: 39,
+      orderId: 'ORD-TMN-WRONG',
+    });
+    expect(res4.ok).toBe(false);
+    if (!res4.ok) {
+      expect(res4.reason).toBe('receiver_mismatch');
+    }
+  });
+
   it('handles EasySlip response and expired slip check', async () => {
     const env = createTestEnv({
       SLIP_PROVIDER: 'easyslip',

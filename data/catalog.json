@@ -64,6 +64,19 @@
           "url": "https://drive.google.com/file/d/1rW91i1TUWt_QqC1noSC13jf3cY7_irYz/view?usp=drivesdk"
         }
       ]
+    },
+    {
+      "id": "sheet-trigonometry",
+      "title": "ชีทเรียนบท อัตราส่วนตรีโกณมิติ",
+      "subtitle": "ไฟล์เอกสาร PDF พร้อมส่งผ่าน Google Drive",
+      "price": 39,
+      "description": "สรุปเนื้อหาบทอัตราส่วนตรีโกณมิติ เข้าใจง่าย พร้อมตัวอย่างและแบบฝึกหัด",
+      "driveUrls": [
+        {
+          "label": "เปิดเอกสาร ตรีโกณมิติ (Google Drive)",
+          "url": "https://drive.google.com/file/d/1ZKk8hosN1iKAThOiD9dVJn0zz9__YKn3/view?usp=sharing"
+        }
+      ]
     }
   ]
 }

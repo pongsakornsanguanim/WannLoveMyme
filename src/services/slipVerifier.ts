@@ -39,6 +39,7 @@ interface ParsedProviderData {
   receiverName?: string;
   receiverAltNames?: string[];
   receiverAccount?: string;
+  receiverAccounts?: string[];
   senderName?: string;
   transDate?: string;
   raw?: unknown;
@@ -95,38 +96,104 @@ function buildMultipartBody(
   };
 }
 
+const HONORIFIC_PREFIX_RE =
+  /^(ด\.?ญ\.?|ด\.?ช\.?|น\.?ส\.?|นางสาว|นาง|นาย|miss\.?|mrs\.?|ms\.?|mr\.?)\s*/i;
+
 function normalizeReceiverText(value: string): string {
   return value
     .toLowerCase()
-    .replace(/^(ด\.ญ\.|ด\.ช\.|น\.ส\.|นางสาว|นาง|นาย|miss|mrs\.?|ms\.?|mr\.?)\s*/i, '')
+    .replace(HONORIFIC_PREFIX_RE, '')
     .replace(/[.\s…]+/g, '')
     .trim();
 }
 
+function tokenizeReceiverName(value: string): string[] {
+  return value
+    .toLowerCase()
+    .replace(HONORIFIC_PREFIX_RE, '')
+    .replace(/[…]+/g, ' ')
+    .replace(/\./g, ' ')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+}
+
+function isAccountMatched(candidateRaw: string, knownDigits: string): boolean {
+  const compact = candidateRaw.replace(/[-\s]/g, '').toLowerCase();
+  if (!compact || knownDigits.length < 4) return false;
+
+  // Unmasked digits-only account or PromptPay ID -> require exact match
+  if (/^\d+$/.test(compact)) {
+    return compact === knownDigits;
+  }
+
+  // Masked account/proxy (e.g. "xxx-x-x5993-x", "xxx-xxx-2025", "00499-xxx-xxx-2025")
+  if (/^[0-9x*]+$/.test(compact)) {
+    const visibleDigits = compact.match(/\d/g) ?? [];
+    if (visibleDigits.length < 4) return false;
+
+    // Exact length -> every visible digit must match at its exact position
+    if (compact.length === knownDigits.length) {
+      for (let i = 0; i < compact.length; i++) {
+        if (compact[i] !== 'x' && compact[i] !== '*' && compact[i] !== knownDigits[i]) {
+          return false;
+        }
+      }
+      return true;
+    }
+
+    // Collapsed leading masks -> match the trailing visible digits + optional trailing mask chars
+    const trailingMatch = compact.match(/(\d{4,})([x*]*)$/);
+    if (trailingMatch) {
+      const [, digits, trailingMasks] = trailingMatch;
+      const endIdx = knownDigits.length - trailingMasks.length;
+      const startIdx = endIdx - digits.length;
+      if (startIdx >= 0 && knownDigits.slice(startIdx, endIdx) === digits) {
+        return true;
+      }
+    }
+  }
+
+  return false;
+}
+
 function isReceiverMatched(data: ParsedProviderData, env: AppEnv): boolean {
-  const rawTargets = env.VERIFY_RECEIVER_NAME.split(',')
-    .map((t) => normalizeReceiverText(t))
+  const targetEntries = env.VERIFY_RECEIVER_NAME.split(',')
+    .map((t) => t.trim())
     .filter(Boolean);
 
-  if (rawTargets.length === 0) {
+  if (targetEntries.length === 0) {
     return true;
   }
 
   const candidateNames = [data.receiverName, ...(data.receiverAltNames ?? [])]
     .filter((v): v is string => Boolean(v && v.trim()));
 
-  if (candidateNames.length === 0 && !data.receiverAccount) {
+  const candidateAccounts = Array.from(
+    new Set(
+      [data.receiverAccount, ...(data.receiverAccounts ?? [])].filter(
+        (v): v is string => Boolean(v && v.trim())
+      )
+    )
+  );
+
+  if (candidateNames.length === 0 && candidateAccounts.length === 0) {
     return true;
   }
 
   for (const candidate of candidateNames) {
     const normalizedCandidate = normalizeReceiverText(candidate);
+    const candidateTokens = tokenizeReceiverName(candidate);
     if (!normalizedCandidate) continue;
 
-    for (const target of rawTargets) {
+    for (const rawTarget of targetEntries) {
+      const target = normalizeReceiverText(rawTarget);
+      if (!target) continue;
+
       if (normalizedCandidate.includes(target)) {
         return true;
       }
+
       // Handle masked/truncated bank display names like "ด.ญ. ขวัญธ..." -> "ขวัญธ"
       if (
         normalizedCandidate.length >= 3 &&
@@ -135,17 +202,29 @@ function isReceiverMatched(data: ParsedProviderData, env: AppEnv): boolean {
       ) {
         return true;
       }
+
+      // Handle abbreviated surname like "Miss Kwanthida L" vs "Kwanthida Liaophanit"
+      const targetTokens = tokenizeReceiverName(rawTarget);
+      if (
+        targetTokens.length >= 2 &&
+        candidateTokens.length >= 2 &&
+        targetTokens[0].length >= 3 &&
+        candidateTokens[0] === targetTokens[0] &&
+        targetTokens[1].startsWith(candidateTokens[1])
+      ) {
+        return true;
+      }
     }
   }
 
-  // Fallback: match visible account number chunks (e.g. "xxx-x-x5993-x" vs "237-1-35993-4")
-  if (data.receiverAccount) {
+  // Fallback: match receiver bank account or PromptPay / e-Wallet proxy ID
+  if (candidateAccounts.length > 0) {
     const knownAccounts = [env.PAYMENT_ACCOUNT_NUMBER, env.PROMPTPAY_ID]
       .map((a) => a.replace(/[^0-9]/g, ''))
       .filter((a) => a.length >= 4);
-    const visibleDigitChunks = data.receiverAccount.match(/\d{4,}/g) ?? [];
-    for (const chunk of visibleDigitChunks) {
-      if (knownAccounts.some((acc) => acc.includes(chunk))) {
+
+    for (const candidateAcc of candidateAccounts) {
+      if (knownAccounts.some((known) => isAccountMatched(candidateAcc, known))) {
         return true;
       }
     }
@@ -174,6 +253,7 @@ function validateSlipBusinessRules(
       receiverName: data.receiverName,
       receiverAltNames: data.receiverAltNames,
       receiverAccount: data.receiverAccount,
+      receiverAccounts: data.receiverAccounts,
       target: env.VERIFY_RECEIVER_NAME,
     });
     return {
@@ -379,6 +459,11 @@ export class SlipVerifier {
       };
     }
 
+    const slipOkReceiverAccounts = [
+      d.receiver?.account?.value,
+      d.receiver?.proxy?.value,
+    ].filter((v): v is string => Boolean(v && v.trim()));
+
     return validateSlipBusinessRules(
       {
         transRef: d.transRef,
@@ -387,7 +472,8 @@ export class SlipVerifier {
         receiverAltNames: [d.receiver?.displayName, d.receiver?.name].filter(
           (v): v is string => Boolean(v)
         ),
-        receiverAccount: d.receiver?.account?.value || d.receiver?.proxy?.value,
+        receiverAccount: slipOkReceiverAccounts[0],
+        receiverAccounts: slipOkReceiverAccounts,
         senderName: d.sender?.displayName || d.sender?.name,
         transDate: d.transTimestamp || d.transDate,
         raw: json.data,
@@ -494,6 +580,11 @@ export class SlipVerifier {
       };
     }
 
+    const easySlipReceiverAccounts = [
+      d.receiver?.account?.bank?.account,
+      d.receiver?.account?.proxy?.account,
+    ].filter((v): v is string => Boolean(v && v.trim()));
+
     return validateSlipBusinessRules(
       {
         transRef: d.transRef,
@@ -504,8 +595,8 @@ export class SlipVerifier {
           d.receiver?.account?.name?.th,
           d.receiver?.account?.name?.en,
         ].filter((v): v is string => Boolean(v)),
-        receiverAccount:
-          d.receiver?.account?.bank?.account || d.receiver?.account?.proxy?.account,
+        receiverAccount: easySlipReceiverAccounts[0],
+        receiverAccounts: easySlipReceiverAccounts,
         senderName: d.sender?.account?.name?.th || d.sender?.account?.name?.en,
         transDate: d.date,
         raw: json.data,

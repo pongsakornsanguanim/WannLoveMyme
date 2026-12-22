@@ -17,6 +17,8 @@ services:
         value: https://line.me/ti/p/yRyvWzG7jE
       - key: PAYMENT_ACCOUNT_NUMBER
         value: 237-1-35993-4
+      - key: PROMPTPAY_ID
+        value: "004999249722025"
       - key: PROMPTPAY_ACCOUNT_NAME
         value: ขวัญธิดา เลียวพานิช
       - key: PAYMENT_IMAGE_PATH
@@ -30,7 +32,7 @@ services:
       - key: EASYSLIP_API_KEY
         sync: false
       - key: VERIFY_RECEIVER_NAME
-        value: ขวัญธิดา
+        value: ขวัญธิดา,Kwanthida,Khwanthida
       - key: AUTO_SETUP_RICH_MENU
         value: "true"
       - key: DATABASE_PATH
