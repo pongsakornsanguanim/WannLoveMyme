@@ -9,6 +9,13 @@ const CourseSchema = z.object({
   priceLabel: z.string().min(1).default('เริ่มต้น 100 บาท/ชม.'),
 });
 
+const CourseCardSchema = z.object({
+  id: z.string().min(1),
+  title: z.string().min(1),
+  image: z.string().min(1),
+  priceLabel: z.string().min(1).default('เริ่มต้น 100 บาท/ชม.'),
+});
+
 const DriveFileSchema = z.object({
   label: z.string().min(1).optional(),
   url: z.string().url(),
@@ -32,11 +39,13 @@ const CatalogSchema = z.object({
     reviewImages: z.array(z.string().min(1)).default([]),
   }),
   courseRateLabel: z.string().min(1).default('เริ่มต้น 100 บาท/ชม.'),
+  courseCards: z.array(CourseCardSchema).default([]),
   courses: z.array(CourseSchema).min(1),
   sheets: z.array(SheetSchema).min(1),
 });
 
 export type CourseItem = z.infer<typeof CourseSchema>;
+export type CourseCardItem = z.infer<typeof CourseCardSchema>;
 export type DriveFileItem = z.infer<typeof DriveFileSchema>;
 export type SheetItem = z.infer<typeof SheetSchema>;
 export type Catalog = z.infer<typeof CatalogSchema>;
@@ -50,7 +59,19 @@ export function loadCatalog(
 }
 
 export function findCourseById(catalog: Catalog, id: string): CourseItem | undefined {
-  return catalog.courses.find((c) => c.id === id);
+  const fromCourses = catalog.courses.find((c) => c.id === id);
+  if (fromCourses) {
+    return fromCourses;
+  }
+  const fromCard = catalog.courseCards.find((c) => c.id === id);
+  if (fromCard) {
+    return {
+      id: fromCard.id,
+      title: fromCard.title,
+      priceLabel: fromCard.priceLabel || catalog.courseRateLabel,
+    };
+  }
+  return undefined;
 }
 
 export function findSheetById(catalog: Catalog, id: string): SheetItem | undefined {

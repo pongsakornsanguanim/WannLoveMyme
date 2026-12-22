@@ -116,7 +116,58 @@ export function buildWelcomeMessages(catalog: Catalog, env: AppEnv): Message[] {
   return messages;
 }
 
-export function buildCoursesCarouselMessage(catalog: Catalog): FlexMessage {
+export function buildCoursesCarouselMessage(catalog: Catalog, env?: AppEnv): FlexMessage {
+  if (
+    catalog.courseCards.length > 0 &&
+    env?.PUBLIC_BASE_URL &&
+    env.PUBLIC_BASE_URL.startsWith('https://')
+  ) {
+    const bubbles: FlexBubble[] = catalog.courseCards.slice(0, 12).map((card) => {
+      const imageUrl = `${env.PUBLIC_BASE_URL}/assets/courses/${encodeURIComponent(card.image)}`;
+      const selectAction: messagingApi.PostbackAction = {
+        type: 'postback',
+        label: truncateLabel(`สนใจเรียน: ${card.title}`, 40),
+        data: `action=select_course&courseId=${encodeURIComponent(card.id)}`,
+        displayText: `สนใจเรียน: ${card.title}`,
+      };
+
+      return {
+        type: 'bubble',
+        size: 'kilo',
+        hero: {
+          type: 'image',
+          url: imageUrl,
+          size: 'full',
+          aspectRatio: '9:16',
+          aspectMode: 'cover',
+          action: selectAction,
+        },
+        footer: {
+          type: 'box',
+          layout: 'vertical',
+          backgroundColor: THEME.bodyBg,
+          paddingAll: '10px',
+          contents: [
+            makePillButton({
+              label: 'สนใจเรียน / สอบถามพี่หวาน',
+              primary: true,
+              action: selectAction,
+            }),
+          ],
+        },
+      };
+    });
+
+    return {
+      type: 'flex',
+      altText: `เลือกหมวดคอร์สเรียน (${catalog.courseRateLabel})`,
+      contents: {
+        type: 'carousel',
+        contents: bubbles,
+      },
+    };
+  }
+
   const pages = groupCoursesIntoPages(catalog.courses, 8);
 
   const bubbles: FlexBubble[] = pages.map((page) => ({

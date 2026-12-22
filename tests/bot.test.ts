@@ -504,7 +504,7 @@ describe('Tutor LINE Bot flows', () => {
     expect(hintText).toContain('เมนูด้านล่าง');
     expect(hintText).not.toContain('ปุ่มด้านล่างข้อความนี้');
 
-    // 2. Menu courses shows all 22 chapters across carousel bubbles
+    // 2. Menu courses shows the 3 Canva course poster cards across carousel bubbles
     await handleEvent({
       type: 'postback',
       replyToken: 'rt-2',
@@ -523,18 +523,20 @@ describe('Tutor LINE Bot flows', () => {
     expect(carouselJson).not.toContain('#DB2777');
     expect(carouselJson).not.toContain('#831843');
     expect(carouselJson).not.toContain('#9D174D');
-    for (const course of catalog.courses) {
-      expect(carouselJson).toContain(course.id);
+    expect(catalog.courseCards).toHaveLength(3);
+    for (const card of catalog.courseCards) {
+      expect(carouselJson).toContain(card.id);
+      expect(carouselJson).toContain(`https://bot.example.com/assets/courses/${card.image}`);
     }
 
-    // 3. Select a course chapter -> returns P'Waan LINE link
+    // 3. Select a course poster card -> returns P'Waan LINE link + QR image
     await handleEvent({
       type: 'postback',
       replyToken: 'rt-3',
       timestamp: Date.now(),
       mode: 'active',
       source: { type: 'user', userId: 'U-100' },
-      postback: { data: `action=select_course&courseId=${catalog.courses[0].id}` },
+      postback: { data: `action=select_course&courseId=${catalog.courseCards[0].id}` },
       webhookEventId: 'ev-3',
       deliveryContext: { isRedelivery: false },
     } as webhook.PostbackEvent);
@@ -542,7 +544,7 @@ describe('Tutor LINE Bot flows', () => {
     expect(replies[3].messages).toHaveLength(2);
     const contactJson = JSON.stringify(replies[3].messages[0]);
     expect(contactJson).toContain('https://line.me/ti/p/yRyvWzG7jE');
-    expect(contactJson).toContain(catalog.courses[0].title);
+    expect(contactJson).toContain(catalog.courseCards[0].title);
     expect(contactJson).not.toContain('LINE ID');
     expect(contactJson).not.toContain('secret-line-id-should-never-show');
     expect(contactJson).not.toContain('#DB2777');
@@ -709,6 +711,14 @@ describe('Tutor LINE Bot flows', () => {
 
       const badReviewRes = await fetch(`${baseUrl}/assets/reviews/secret.txt`);
       expect(badReviewRes.status).toBe(400);
+
+      for (const card of catalog.courseCards) {
+        const courseImgRes = await fetch(`${baseUrl}/assets/courses/${card.image}`);
+        expect(courseImgRes.status).toBe(200);
+        expect(courseImgRes.headers.get('content-type')).toContain('image/jpeg');
+      }
+      const badCourseImgRes = await fetch(`${baseUrl}/assets/courses/secret.txt`);
+      expect(badCourseImgRes.status).toBe(400);
 
       const sig = signOrderToken(order.id, env.LINE_CHANNEL_SECRET);
       const qrRes = await fetch(`${baseUrl}/qr/${order.id}/${sig}.png`);

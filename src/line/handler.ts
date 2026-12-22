@@ -82,7 +82,7 @@ export function createLineEventHandler(deps: LineHandlerDeps) {
         return;
       }
       case 'menu_courses': {
-        await replyMessage(event.replyToken, [buildCoursesCarouselMessage(catalog)]);
+        await replyMessage(event.replyToken, [buildCoursesCarouselMessage(catalog, env)]);
         return;
       }
       case 'menu_sheets': {
@@ -95,7 +95,7 @@ export function createLineEventHandler(deps: LineHandlerDeps) {
         if (!course) {
           await replyMessage(event.replyToken, [
             { type: 'text', text: 'ไม่พบบทเรียนที่เลือก กรุณาเลือกใหม่อีกครั้งครับ' },
-            buildCoursesCarouselMessage(catalog),
+            buildCoursesCarouselMessage(catalog, env),
           ]);
           return;
         }
@@ -152,7 +152,7 @@ export function createLineEventHandler(deps: LineHandlerDeps) {
       normalized.includes('คอร์สเรียน') ||
       normalized.includes('สมัครเรียน')
     ) {
-      await replyMessage(event.replyToken, [buildCoursesCarouselMessage(catalog)]);
+      await replyMessage(event.replyToken, [buildCoursesCarouselMessage(catalog, env)]);
       return;
     }
 

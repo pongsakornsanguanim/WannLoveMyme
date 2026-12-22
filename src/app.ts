@@ -109,6 +109,24 @@ export function createApp(options: CreateAppOptions) {
     res.sendFile(resolved);
   });
 
+  app.get('/assets/courses/:filename', (req: Request, res: Response) => {
+    const filename = Array.isArray(req.params.filename)
+      ? req.params.filename[0]
+      : req.params.filename;
+    if (!filename || !/^[a-zA-Z0-9._-]+\.(jpg|jpeg|png)$/i.test(filename)) {
+      res.status(400).send('Invalid course image name');
+      return;
+    }
+    const coursesDir = path.resolve(process.cwd(), 'assets/courses');
+    const resolved = path.resolve(coursesDir, filename);
+    if (!resolved.startsWith(`${coursesDir}${path.sep}`) || !fs.existsSync(resolved)) {
+      res.status(404).send('Course image not found');
+      return;
+    }
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.sendFile(resolved);
+  });
+
   app.get('/qr/:orderId/:sig.png', async (req: Request, res: Response) => {
     const orderId = Array.isArray(req.params.orderId)
       ? req.params.orderId[0]

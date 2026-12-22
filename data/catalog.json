@@ -10,6 +10,23 @@
     ]
   },
   "courseRateLabel": "เริ่มต้น 100 บาท/ชม.",
+  "courseCards": [
+    {
+      "id": "course-group-1",
+      "title": "จำนวนและพีชคณิต",
+      "image": "course-group-1.jpg"
+    },
+    {
+      "id": "course-group-2",
+      "title": "ระบบสมการและเรขาคณิต",
+      "image": "course-group-2.jpg"
+    },
+    {
+      "id": "course-group-3",
+      "title": "กราฟ วงกลม และสถิติ",
+      "image": "course-group-3.jpg"
+    }
+  ],
   "courses": [
     { "id": "course-01", "group": "จำนวนและพีชคณิต", "title": "ระบบจำนวนและตัวเลข" },
     { "id": "course-02", "group": "จำนวนและพีชคณิต", "title": "เลขยกกำลัง" },
