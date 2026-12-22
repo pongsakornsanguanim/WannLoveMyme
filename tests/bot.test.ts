@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import http from 'node:http';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { messagingApi, webhook } from '@line/bot-sdk';
 import { createApp } from '../src/app';
@@ -719,12 +721,17 @@ describe('Tutor LINE Bot flows', () => {
     }
   });
 
-  it('builds valid LINE Rich Menu payload with chatBarText within 14 chars and image hash name', () => {
+  it('builds valid LINE Rich Menu payload with chatBarText within 14 chars, image hash name, and <= 1 MB image asset', () => {
     const versionedName = computeRichMenuName(Buffer.from('pastel-pink-white'));
     const menu = buildRichMenuPayload(versionedName);
     expect(menu.name).toMatch(/^Tutor Main Menu \([a-f0-9]{8}\)$/);
     expect(menu.chatBarText.length).toBeLessThanOrEqual(14);
     expect(menu.size).toEqual({ width: 2500, height: 843 });
     expect(menu.areas).toHaveLength(2);
+
+    const richMenuImagePath = path.resolve(process.cwd(), 'assets/richmenu.png');
+    const stat = fs.statSync(richMenuImagePath);
+    expect(stat.size).toBeGreaterThan(0);
+    expect(stat.size).toBeLessThanOrEqual(1024 * 1024);
   });
 });

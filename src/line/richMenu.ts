@@ -43,6 +43,15 @@ export function buildRichMenuPayload(name: string = RICH_MENU_NAME): messagingAp
   };
 }
 
+const MAX_RICH_MENU_IMAGE_BYTES = 1024 * 1024; // LINE API limit: 1 MB
+
+function detectRichMenuMimeType(imageBuffer: Buffer): 'image/png' | 'image/jpeg' {
+  if (imageBuffer.length >= 2 && imageBuffer[0] === 0xff && imageBuffer[1] === 0xd8) {
+    return 'image/jpeg';
+  }
+  return 'image/png';
+}
+
 export async function ensureRichMenu(
   env: AppEnv,
   options: { force?: boolean } = {}
@@ -53,6 +62,12 @@ export async function ensureRichMenu(
   }
 
   const imageBuffer = fs.readFileSync(imagePath);
+  if (imageBuffer.byteLength > MAX_RICH_MENU_IMAGE_BYTES) {
+    throw new Error(
+      `Rich Menu image is too large (${(imageBuffer.byteLength / (1024 * 1024)).toFixed(2)} MB). LINE API requires <= 1 MB.`
+    );
+  }
+  const contentType = detectRichMenuMimeType(imageBuffer);
   const targetName = computeRichMenuName(imageBuffer);
 
   const client = new messagingApi.MessagingApiClient({
@@ -91,19 +106,28 @@ export async function ensureRichMenu(
     }
   }
 
+  // Create, upload image, and set default BEFORE deleting previous menus
+  // so a failed upload never leaves the LINE OA without a Rich Menu.
+  const { richMenuId } = await client.createRichMenu(buildRichMenuPayload(targetName));
+  try {
+    await blobClient.setRichMenuImage(
+      richMenuId,
+      new Blob([new Uint8Array(imageBuffer)], { type: contentType })
+    );
+    await client.setDefaultRichMenu(richMenuId);
+  } catch (err) {
+    await client.deleteRichMenu(richMenuId).catch(() => undefined);
+    throw err;
+  }
+
   for (const menu of managed) {
-    await client.deleteRichMenu(menu.richMenuId);
+    if (menu.richMenuId === richMenuId) continue;
+    await client.deleteRichMenu(menu.richMenuId).catch((err) => {
+      console.warn(`[RichMenu] Failed to delete previous rich menu ${menu.richMenuId}:`, err);
+    });
     console.log(`[RichMenu] Deleted previous rich menu: ${menu.richMenuId}`);
   }
 
-  const { richMenuId } = await client.createRichMenu(buildRichMenuPayload(targetName));
-
-  await blobClient.setRichMenuImage(
-    richMenuId,
-    new Blob([new Uint8Array(imageBuffer)], { type: 'image/png' })
-  );
-
-  await client.setDefaultRichMenu(richMenuId);
   console.log(`[RichMenu] Created and set as default: ${richMenuId} (${targetName})`);
   return richMenuId;
 }
