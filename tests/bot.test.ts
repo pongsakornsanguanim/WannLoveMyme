@@ -9,7 +9,11 @@ import { loadCatalog } from '../src/config/catalog';
 import { loadEnv } from '../src/config/env';
 import { BotDatabase } from '../src/db/database';
 import { createLineEventHandler } from '../src/line/handler';
-import { buildRichMenuPayload, computeRichMenuName } from '../src/line/richMenu';
+import {
+  buildRichMenuPayload,
+  computeRichMenuName,
+  resolveRichMenuImagePath,
+} from '../src/line/richMenu';
 import {
   buildPromptPayPayload,
   buildQrImageUrl,
@@ -726,10 +730,12 @@ describe('Tutor LINE Bot flows', () => {
     const menu = buildRichMenuPayload(versionedName);
     expect(menu.name).toMatch(/^Tutor Main Menu \([a-f0-9]{8}\)$/);
     expect(menu.chatBarText.length).toBeLessThanOrEqual(14);
-    expect(menu.size).toEqual({ width: 2500, height: 843 });
+    expect(menu.size).toEqual({ width: 2500, height: 1686 });
     expect(menu.areas).toHaveLength(2);
+    expect(menu.areas[0].bounds).toEqual({ x: 0, y: 0, width: 1250, height: 843 });
+    expect(menu.areas[1].bounds).toEqual({ x: 1250, y: 0, width: 1250, height: 843 });
 
-    const richMenuImagePath = path.resolve(process.cwd(), 'assets/richmenu.png');
+    const richMenuImagePath = resolveRichMenuImagePath();
     const stat = fs.statSync(richMenuImagePath);
     expect(stat.size).toBeGreaterThan(0);
     expect(stat.size).toBeLessThanOrEqual(1024 * 1024);

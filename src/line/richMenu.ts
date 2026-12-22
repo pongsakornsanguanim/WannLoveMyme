@@ -15,7 +15,7 @@ export function buildRichMenuPayload(name: string = RICH_MENU_NAME): messagingAp
   return {
     size: {
       width: 2500,
-      height: 843,
+      height: 1686,
     },
     selected: true,
     name,
@@ -52,11 +52,21 @@ function detectRichMenuMimeType(imageBuffer: Buffer): 'image/png' | 'image/jpeg'
   return 'image/png';
 }
 
+export function resolveRichMenuImagePath(cwd: string = process.cwd()): string {
+  for (const relPath of ['assets/richmenu.jpg', 'assets/richmenu.png']) {
+    const fullPath = path.resolve(cwd, relPath);
+    if (fs.existsSync(fullPath)) {
+      return fullPath;
+    }
+  }
+  return path.resolve(cwd, 'assets/richmenu.jpg');
+}
+
 export async function ensureRichMenu(
   env: AppEnv,
   options: { force?: boolean } = {}
 ): Promise<string> {
-  const imagePath = path.resolve(process.cwd(), 'assets/richmenu.png');
+  const imagePath = resolveRichMenuImagePath();
   if (!fs.existsSync(imagePath)) {
     throw new Error(`Rich Menu image not found at ${imagePath}`);
   }
