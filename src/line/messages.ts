@@ -1,3 +1,6 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import type { messagingApi } from '@line/bot-sdk';
 import type { Catalog, CourseItem, SheetItem } from '../config/catalog';
 import type { AppEnv } from '../config/env';
@@ -27,6 +30,23 @@ const THEME = {
   textPrimary: '#374151',
   textMuted: '#6B7280',
 };
+
+const assetHashCache = new Map<string, string>();
+
+function withAssetVersion(url: string, relativeAssetPath: string): string {
+  let hash = assetHashCache.get(relativeAssetPath);
+  if (hash === undefined) {
+    try {
+      const fullPath = path.resolve(process.cwd(), relativeAssetPath);
+      const bytes = fs.readFileSync(fullPath);
+      hash = crypto.createHash('sha256').update(bytes).digest('hex').slice(0, 8);
+    } catch {
+      hash = '';
+    }
+    assetHashCache.set(relativeAssetPath, hash);
+  }
+  return hash ? `${url}?v=${hash}` : url;
+}
 
 function truncateLabel(text: string, maxLength = 40): string {
   if (text.length <= maxLength) {
@@ -123,7 +143,10 @@ export function buildCoursesCarouselMessage(catalog: Catalog, env?: AppEnv): Fle
     env.PUBLIC_BASE_URL.startsWith('https://')
   ) {
     const bubbles: FlexBubble[] = catalog.courseCards.slice(0, 12).map((card) => {
-      const imageUrl = `${env.PUBLIC_BASE_URL}/assets/courses/${encodeURIComponent(card.image)}`;
+      const imageUrl = withAssetVersion(
+        `${env.PUBLIC_BASE_URL}/assets/courses/${encodeURIComponent(card.image)}`,
+        path.join('assets/courses', card.image)
+      );
       const selectAction: messagingApi.PostbackAction = {
         type: 'postback',
         label: truncateLabel(`สนใจเรียน: ${card.title}`, 40),
@@ -371,7 +394,10 @@ export function buildSheetsCarouselMessage(catalog: Catalog, env?: AppEnv): Flex
 
     const coverUrl =
       hasHttpsBaseUrl && sheet.coverImage
-        ? `${env!.PUBLIC_BASE_URL}/assets/sheets/${encodeURIComponent(sheet.coverImage)}`
+        ? withAssetVersion(
+            `${env!.PUBLIC_BASE_URL}/assets/sheets/${encodeURIComponent(sheet.coverImage)}`,
+            path.join('assets/sheets', sheet.coverImage)
+          )
         : null;
 
     const bodyContents: messagingApi.FlexComponent[] = coverUrl
