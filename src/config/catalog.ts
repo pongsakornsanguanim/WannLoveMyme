@@ -26,6 +26,7 @@ const SheetSchema = z.object({
   title: z.string().min(1),
   subtitle: z.string().min(1),
   price: z.number().positive(),
+  coverImage: z.string().min(1).optional(),
   description: z.string().min(1),
   driveUrls: z.array(DriveFileSchema).min(1),
 });

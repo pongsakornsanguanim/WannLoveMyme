@@ -127,6 +127,24 @@ export function createApp(options: CreateAppOptions) {
     res.sendFile(resolved);
   });
 
+  app.get('/assets/sheets/:filename', (req: Request, res: Response) => {
+    const filename = Array.isArray(req.params.filename)
+      ? req.params.filename[0]
+      : req.params.filename;
+    if (!filename || !/^[a-zA-Z0-9._-]+\.(jpg|jpeg|png)$/i.test(filename)) {
+      res.status(400).send('Invalid sheet image name');
+      return;
+    }
+    const sheetsDir = path.resolve(process.cwd(), 'assets/sheets');
+    const resolved = path.resolve(sheetsDir, filename);
+    if (!resolved.startsWith(`${sheetsDir}${path.sep}`) || !fs.existsSync(resolved)) {
+      res.status(404).send('Sheet image not found');
+      return;
+    }
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.sendFile(resolved);
+  });
+
   app.get('/qr/:orderId/:sig.png', async (req: Request, res: Response) => {
     const orderId = Array.isArray(req.params.orderId)
       ? req.params.orderId[0]

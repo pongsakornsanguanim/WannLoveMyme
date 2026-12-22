@@ -57,6 +57,7 @@
       "title": "ชีทเรียนบท เอกนาม",
       "subtitle": "ไฟล์เอกสาร PDF พร้อมส่งผ่าน Google Drive",
       "price": 39,
+      "coverImage": "sheet-monomial.jpg",
       "description": "สรุปเนื้อหาบทเอกนาม เข้าใจง่าย พร้อมตัวอย่างและแบบฝึกหัด",
       "driveUrls": [
         {
@@ -70,6 +71,7 @@
       "title": "ชีทเรียนบท ความน่าจะเป็น",
       "subtitle": "ชุดเอกสาร 2 ไฟล์ (เนื้อหา + แบบฝึกหัด)",
       "price": 59,
+      "coverImage": "sheet-probability.png",
       "description": "ครบชุดบทความน่าจะเป็น รับลิงก์ Google Drive ทั้ง 2 ไฟล์ทันทีหลังชำระเงิน",
       "driveUrls": [
         {
@@ -87,6 +89,7 @@
       "title": "ชีทเรียนบท อัตราส่วนตรีโกณมิติ",
       "subtitle": "ไฟล์เอกสาร PDF พร้อมส่งผ่าน Google Drive",
       "price": 39,
+      "coverImage": "sheet-trigonometry.jpg",
       "description": "สรุปเนื้อหาบทอัตราส่วนตรีโกณมิติ เข้าใจง่าย พร้อมตัวอย่างและแบบฝึกหัด",
       "driveUrls": [
         {

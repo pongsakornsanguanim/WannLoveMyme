@@ -350,79 +350,113 @@ export function buildTutorContactMessages(course: CourseItem, env: AppEnv): Mess
   return [flexMessage];
 }
 
-export function buildSheetsCarouselMessage(catalog: Catalog): FlexMessage {
-  const bubbles: FlexBubble[] = catalog.sheets.slice(0, 12).map((sheet) => ({
-    type: 'bubble',
-    size: 'kilo',
-    header: {
-      type: 'box',
-      layout: 'vertical',
-      backgroundColor: THEME.headerBg,
-      paddingAll: '18px',
-      contents: [
-        {
-          type: 'text',
-          text: sheet.title,
-          color: THEME.headerTitle,
-          size: 'lg',
-          weight: 'bold',
-          wrap: true,
-        },
-        {
-          type: 'text',
-          text: `ชีทสรุป PDF • ราคา ${sheet.price.toLocaleString('th-TH')} บาท`,
-          color: THEME.headerSubtitle,
-          size: 'xs',
-          margin: 'xs',
-          wrap: true,
-        },
-      ],
-    },
-    body: {
-      type: 'box',
-      layout: 'vertical',
-      backgroundColor: THEME.bodyBg,
-      spacing: 'sm',
-      paddingAll: '16px',
-      contents: [
-        {
-          type: 'box',
-          layout: 'vertical',
-          backgroundColor: THEME.softBg,
-          cornerRadius: '10px',
-          paddingAll: '12px',
-          contents: [
-            {
-              type: 'text',
-              text: sheet.subtitle,
-              size: 'sm',
-              weight: 'bold',
-              color: THEME.headerTitle,
-              wrap: true,
-            },
-            {
-              type: 'text',
-              text: sheet.description,
-              size: 'xs',
-              color: THEME.textMuted,
-              margin: 'xs',
-              wrap: true,
-            },
-          ],
-        },
-        makePillButton({
-          label: `ซื้อชุดนี้ (${sheet.price.toLocaleString('th-TH')} บาท)`,
-          primary: true,
-          action: {
-            type: 'postback',
-            label: truncateLabel(`ซื้อชีท (${sheet.price} บาท)`, 40),
-            data: `action=select_sheet&sheetId=${encodeURIComponent(sheet.id)}`,
-            displayText: `ซื้อชีท: ${sheet.title}`,
+export function buildSheetsCarouselMessage(catalog: Catalog, env?: AppEnv): FlexMessage {
+  const hasHttpsBaseUrl = Boolean(
+    env?.PUBLIC_BASE_URL && env.PUBLIC_BASE_URL.startsWith('https://')
+  );
+
+  const bubbles: FlexBubble[] = catalog.sheets.slice(0, 12).map((sheet) => {
+    const chapterTitle = sheet.title.replace(/^ชีทเรียนบท\s*/i, '').trim() || sheet.title;
+    const priceText =
+      sheet.driveUrls.length > 1
+        ? `${sheet.driveUrls.length} ชีทราคา ${sheet.price.toLocaleString('th-TH')} บาท`
+        : `ราคา ${sheet.price.toLocaleString('th-TH')} บาท`;
+
+    const selectAction: messagingApi.PostbackAction = {
+      type: 'postback',
+      label: truncateLabel(priceText, 40),
+      data: `action=select_sheet&sheetId=${encodeURIComponent(sheet.id)}`,
+      displayText: `ซื้อชีท: ${chapterTitle}`,
+    };
+
+    const coverUrl =
+      hasHttpsBaseUrl && sheet.coverImage
+        ? `${env!.PUBLIC_BASE_URL}/assets/sheets/${encodeURIComponent(sheet.coverImage)}`
+        : null;
+
+    const bodyContents: messagingApi.FlexComponent[] = coverUrl
+      ? [
+          {
+            type: 'image',
+            url: coverUrl,
+            size: 'full',
+            aspectRatio: '3:4',
+            aspectMode: 'fit',
+            backgroundColor: THEME.softBg,
+            action: selectAction,
           },
-        }),
-      ],
-    },
-  }));
+        ]
+      : [
+          {
+            type: 'box',
+            layout: 'vertical',
+            backgroundColor: THEME.softBg,
+            cornerRadius: '10px',
+            paddingAll: '12px',
+            contents: [
+              {
+                type: 'text',
+                text: sheet.subtitle,
+                size: 'sm',
+                weight: 'bold',
+                color: THEME.headerTitle,
+                wrap: true,
+              },
+              {
+                type: 'text',
+                text: sheet.description,
+                size: 'xs',
+                color: THEME.textMuted,
+                margin: 'xs',
+                wrap: true,
+              },
+            ],
+          },
+        ];
+
+    return {
+      type: 'bubble',
+      size: 'kilo',
+      header: {
+        type: 'box',
+        layout: 'vertical',
+        backgroundColor: THEME.headerBg,
+        paddingAll: '14px',
+        contents: [
+          {
+            type: 'text',
+            text: chapterTitle,
+            color: THEME.headerTitle,
+            size: 'lg',
+            weight: 'bold',
+            align: 'center',
+            wrap: true,
+          },
+        ],
+      },
+      body: {
+        type: 'box',
+        layout: 'vertical',
+        backgroundColor: THEME.bodyBg,
+        paddingAll: coverUrl ? '10px' : '16px',
+        contents: bodyContents,
+      },
+      footer: {
+        type: 'box',
+        layout: 'vertical',
+        backgroundColor: THEME.bodyBg,
+        paddingAll: '12px',
+        paddingTop: '4px',
+        contents: [
+          makePillButton({
+            label: priceText,
+            primary: true,
+            action: selectAction,
+          }),
+        ],
+      },
+    };
+  });
 
   return {
     type: 'flex',

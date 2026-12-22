@@ -86,7 +86,7 @@ export function createLineEventHandler(deps: LineHandlerDeps) {
         return;
       }
       case 'menu_sheets': {
-        await replyMessage(event.replyToken, [buildSheetsCarouselMessage(catalog)]);
+        await replyMessage(event.replyToken, [buildSheetsCarouselMessage(catalog, env)]);
         return;
       }
       case 'select_course': {
@@ -111,7 +111,7 @@ export function createLineEventHandler(deps: LineHandlerDeps) {
         if (!sheet) {
           await replyMessage(event.replyToken, [
             { type: 'text', text: 'ไม่พบชุดชีทที่เลือก กรุณาเลือกใหม่อีกครั้งนะคะ' },
-            buildSheetsCarouselMessage(catalog),
+            buildSheetsCarouselMessage(catalog, env),
           ]);
           return;
         }
@@ -162,7 +162,7 @@ export function createLineEventHandler(deps: LineHandlerDeps) {
       normalized.includes('ชืทเรียน') ||
       normalized.includes('ชีทสรุป')
     ) {
-      await replyMessage(event.replyToken, [buildSheetsCarouselMessage(catalog)]);
+      await replyMessage(event.replyToken, [buildSheetsCarouselMessage(catalog, env)]);
       return;
     }
 
@@ -189,7 +189,7 @@ export function createLineEventHandler(deps: LineHandlerDeps) {
           type: 'text',
           text: 'ยังไม่มีรายการสั่งซื้อชีทที่รอชำระเงินนะคะ กรุณาเลือกชุดชีทเรียนที่ต้องการซื้อก่อนโอนเงินค่ะ',
         },
-        buildSheetsCarouselMessage(catalog),
+        buildSheetsCarouselMessage(catalog, env),
       ]);
       return;
     }

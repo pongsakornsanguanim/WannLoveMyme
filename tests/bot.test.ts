@@ -578,6 +578,36 @@ describe('Tutor LINE Bot flows', () => {
     expect(probabilitySheet.price).toBe(59);
     expect(probabilitySheet.driveUrls).toHaveLength(2);
 
+    // 0. Menu sheets shows chapter-only headers, cover images, and 1-file vs 2-file price buttons
+    await handleEvent({
+      type: 'postback',
+      replyToken: 'rt-menu-sheets',
+      timestamp: Date.now(),
+      mode: 'active',
+      source: { type: 'user', userId: 'U-200' },
+      postback: { data: 'action=menu_sheets' },
+      webhookEventId: 'ev-s0',
+      deliveryContext: { isRedelivery: false },
+    } as webhook.PostbackEvent);
+
+    const sheetsCarousel = replies[0].messages[0] as messagingApi.FlexMessage;
+    expect(sheetsCarousel.contents.type).toBe('carousel');
+    const sheetBubbles = (sheetsCarousel.contents as messagingApi.FlexCarousel).contents;
+    expect(sheetBubbles).toHaveLength(3);
+    const sheetsCarouselJson = JSON.stringify(sheetsCarousel);
+    expect(sheetsCarouselJson).toContain('https://bot.example.com/assets/sheets/sheet-monomial.jpg');
+    expect(sheetsCarouselJson).toContain('https://bot.example.com/assets/sheets/sheet-probability.png');
+    expect(sheetsCarouselJson).toContain('https://bot.example.com/assets/sheets/sheet-trigonometry.jpg');
+    expect(sheetsCarouselJson).toContain('ราคา 39 บาท');
+    expect(sheetsCarouselJson).toContain('2 ชีทราคา 59 บาท');
+    expect(sheetsCarouselJson).not.toContain('ชีทสรุป PDF');
+    expect(sheetsCarouselJson).not.toContain('ไฟล์เอกสาร PDF พร้อมส่งผ่าน Google Drive');
+    expect(sheetBubbles[0].header?.contents).toHaveLength(1);
+    expect((sheetBubbles[0].header?.contents[0] as messagingApi.FlexText).text).toBe('เอกนาม');
+    expect((sheetBubbles[1].header?.contents[0] as messagingApi.FlexText).text).toBe('ความน่าจะเป็น');
+    expect((sheetBubbles[2].header?.contents[0] as messagingApi.FlexText).text).toBe('อัตราส่วนตรีโกณมิติ');
+    replies.length = 0;
+
     // 1. User selects ความน่าจะเป็น (59 บาท)
     await handleEvent({
       type: 'postback',
@@ -719,6 +749,16 @@ describe('Tutor LINE Bot flows', () => {
       }
       const badCourseImgRes = await fetch(`${baseUrl}/assets/courses/secret.txt`);
       expect(badCourseImgRes.status).toBe(400);
+
+      for (const sheet of catalog.sheets) {
+        if (sheet.coverImage) {
+          const sheetImgRes = await fetch(`${baseUrl}/assets/sheets/${sheet.coverImage}`);
+          expect(sheetImgRes.status).toBe(200);
+          expect(sheetImgRes.headers.get('content-type')).toMatch(/^image\/(jpeg|png)/);
+        }
+      }
+      const badSheetImgRes = await fetch(`${baseUrl}/assets/sheets/secret.txt`);
+      expect(badSheetImgRes.status).toBe(400);
 
       const sig = signOrderToken(order.id, env.LINE_CHANNEL_SECRET);
       const qrRes = await fetch(`${baseUrl}/qr/${order.id}/${sig}.png`);
